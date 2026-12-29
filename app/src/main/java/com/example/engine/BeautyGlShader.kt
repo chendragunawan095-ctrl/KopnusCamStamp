@@ -1,18 +1,18 @@
 package com.example.engine
 
 /**
- * High-FPS 3-pass OpenGL ES 2.0 beauty shader suite modeled after the BeautyPlus / Meitu
- * mobile rendering pipeline, optimized to run smoothly (30–60 fps) on both 32-bit and 64-bit
- * Android GPUs (Adreno, Mali, PowerVR, MediaTek).
+ * High-FPS 3-pass OpenGL ES 2.0 real-time beauty shader suite modeled after the true
+ * bilateral / frequency-separation pipeline used in BeautyPlus / Meitu:
  *
- * Why this is ~20–35× faster than a single-pass 21-tap OES shader:
- * - Sampling `samplerExternalOES` triggers YUV→RGB conversion on every fetch on many GPUs.
- * - Pass 0 downsamples the camera texture (1 OES fetch/px) into a tiny upright RGBA FBO.
- * - Passes 1 & 2 run a 5-tap bilinear-offset separable Gaussian blur on regular RGBA FBOs
- *   (takes <0.5 ms total while producing a silky wide-radius low-frequency base).
- * - Pass 3 composites full-resolution crisp detail (1 OES fetch/px) with the blurred RGBA
- *   base (1 RGBA fetch/px) using the Meitu/BeautyPlus green-channel high-pass + 5× Hard-Light
- *   curve, YCbCr skin mask, log/gamma porcelain lift, rosy tint, de-shine, & eye clarity.
+ * - Pass 0: Downsamples the upright OES camera texture into a compact RGBA FBO (1 OES fetch/px).
+ * - Passes 1 & 2: Fast 5-tap bilinear Gaussian blur on regular RGBA FBOs (wide silky base).
+ * - Pass 3: Full-resolution composite (1 OES fetch + 1 RGBA fetch per pixel) using:
+ *   1. True **Gaussian bilateral range weight** `exp(-(diff^2)/(2*sigma^2))` — ZERO hard cutoffs,
+ *      ZERO solarized blotches, ZERO inverted high-pass patches!
+ *   2. Widened YCbCr skin mask keeping hair, glasses, eyes, lips, background, & night shadows crisp.
+ *   3. Subtle natural **soft-light skin brightening** (skin-only — never washes out dark backgrounds).
+ *   4. Healthy rosy/peach tint & gentle T-zone oil/glare roll-off.
+ *   5. Clamped unsharp detail clarity (no bright halos around lamps, glasses, or edges!).
  */
 object BeautyGlShader {
 
@@ -86,8 +86,8 @@ object BeautyGlShader {
     """
 
     /**
-     * Pass 3: Full-resolution BeautyPlus/Meitu composite shader.
-     * Uses ONLY 1 OES fetch + 1 RGBA fetch per screen pixel for silky 30–60 fps.
+     * Pass 3: Clean, artifact-free bilateral beauty composite.
+     * Every transition is smooth and continuous — no binary step cutoffs, no blotches, no halos.
      */
     const val COMPOSITE_FRAGMENT = """
         #extension GL_OES_EGL_image_external : require
@@ -109,33 +109,24 @@ object BeautyGlShader {
 
         const vec3 W_LUMA = vec3(0.299, 0.587, 0.114);
 
-        float hardLight(float c) {
-            return (c <= 0.5) ? (2.0 * c * c) : (1.0 - 2.0 * (1.0 - c) * (1.0 - c));
-        }
-
-        float softRange(float v, float loOut, float loIn, float hiIn, float hiOut) {
-            if (v <= loOut || v >= hiOut) return 0.0;
-            if (v >= loIn && v <= hiIn) return 1.0;
-            if (v < loIn) return (v - loOut) / (loIn - loOut);
-            return (hiOut - v) / (hiOut - hiIn);
-        }
-
-        // Widened YCbCr skin detector tuned for Indonesian / Southeast Asian skin tones
+        // Smooth YCbCr skin detector tuned for Indonesian / Southeast Asian skin tones.
+        // Rejects neutral night shadows, dark hair, glasses frames, & bright white lamps cleanly.
         float computeSkinMask(vec3 rgb, float y) {
-            if (y < 0.08 || y > 0.99) return 0.0;
-            if (rgb.r < rgb.g - 0.05 || rgb.r < rgb.b - 0.025) return 0.0;
+            if (y < 0.10 || y > 0.96) return 0.0;
+            float maxC = max(rgb.r, max(rgb.g, rgb.b));
+            float minC = min(rgb.r, min(rgb.g, rgb.b));
+            float sat = maxC - minC;
+            if (sat < 0.055) return 0.0;
+            if (rgb.r <= rgb.g * 0.98 || rgb.r <= rgb.b * 1.02) return 0.0;
 
             float cb = 0.5 - 0.168736 * rgb.r - 0.331264 * rgb.g + 0.5 * rgb.b;
             float cr = 0.5 + 0.5 * rgb.r - 0.418688 * rgb.g - 0.081312 * rgb.b;
 
-            float wCb = softRange(cb, 0.28, 0.35, 0.495, 0.555);
-            if (wCb <= 0.0) return 0.0;
-            float wCr = softRange(cr, 0.475, 0.535, 0.685, 0.745);
-            if (wCr <= 0.0) return 0.0;
-
-            float lumaW = y < 0.20 ? clamp((y - 0.08) / 0.12, 0.0, 1.0) : 1.0;
-            float warmW = clamp((rgb.r - rgb.b + 0.025) / 0.06, 0.35, 1.0);
-            return clamp(wCb * wCr * lumaW * warmW, 0.0, 1.0);
+            float wCb = smoothstep(0.28, 0.36, cb) * (1.0 - smoothstep(0.49, 0.545, cb));
+            float wCr = smoothstep(0.485, 0.54, cr) * (1.0 - smoothstep(0.68, 0.74, cr));
+            float wLuma = smoothstep(0.10, 0.24, y) * (1.0 - smoothstep(0.90, 0.98, y));
+            float wSat = smoothstep(0.055, 0.13, sat);
+            return clamp(wCb * wCr * wLuma * wSat, 0.0, 1.0);
         }
 
         void main() {
@@ -152,69 +143,63 @@ object BeautyGlShader {
 
             if (uHasBlur > 0.5) {
                 vec3 blur = texture2D(uBlurTexture, vScreenCoord).rgb;
+                vec3 diffVec = src - blur;
 
-                // Meitu / BeautyPlus green-channel high-pass + 5x unrolled Hard-Light
-                if (uSmooth > 0.01 && skinMask > 0.02) {
-                    float gDiff = abs(src.g - blur.g);
-                    float edgeThresh = 0.105 + uSmooth * 0.165;
-                    if (gDiff < edgeThresh) {
-                        float hp = clamp(src.g - blur.g + 0.5, 0.0, 1.0);
-                        hp = hardLight(hp);
-                        hp = hardLight(hp);
-                        hp = hardLight(hp);
-                        hp = hardLight(hp);
-                        hp = hardLight(hp);
+                // 1. Continuous Gaussian bilateral skin smoothing (zero hard thresholds / blotches)
+                if (uSmooth > 0.01 && skinMask > 0.01) {
+                    float colorDist = length(diffVec);
+                    // Sigma controls edge preservation: flat skin/pores blend smoothly;
+                    // eyes, brows, nostrils, lips, hair, and glasses stay completely sharp.
+                    float sigma = 0.075 + uSmooth * 0.095;
+                    float rangeWeight = exp(-(colorDist * colorDist) / (2.0 * sigma * sigma));
 
-                        float lum = max(centralLuma, 0.001);
-                        float alpha = pow(lum, 0.30 + (1.0 - uSmooth) * 0.48);
-                        float edgeWeight = 1.0 - (gDiff / edgeThresh);
-
-                        vec3 smoothBase = blur + (src - vec3(hp)) * alpha * (0.28 + uSmooth * 0.24);
-                        vec3 poreDetail = (src - blur) * (0.14 * (1.0 - uSmooth * 0.55));
-                        vec3 cleanSkin = clamp(mix(blur, smoothBase, 0.55) + poreDetail, 0.0, 1.0);
-                        float blend = clamp(skinMask * (0.45 + 0.55 * alpha) * (0.35 + 0.65 * edgeWeight) * uSmooth * 1.15, 0.0, 0.96);
-                        outColor = mix(outColor, cleanSkin, blend);
-                    }
+                    // Gentle shadow guard keeps face contouring natural (nose/cheekbones keep depth)
+                    float contourGuard = smoothstep(0.14, 0.30, centralLuma);
+                    float smoothAmount = skinMask * rangeWeight * (0.42 + 0.58 * contourGuard) * (uSmooth * 0.88);
+                    // Mix directly between crisp src and silky blur — strictly in-gamut, zero inversion!
+                    outColor = mix(outColor, blur, clamp(smoothAmount, 0.0, 0.86));
                 }
 
-                // Zero-extra-fetch crisp detail clarity on eyes, brows, hair, glasses, uniform
-                if (uClarity > 0.01 && skinMask < 0.72) {
-                    float nonSkinW = 1.0 - skinMask * 0.85;
-                    outColor += (src - blur) * (uClarity * 0.78 * nonSkinW);
+                // 2. Clamped gentle high-frequency clarity on non-skin features (no lamp/edge halos!)
+                if (uClarity > 0.01 && skinMask < 0.65) {
+                    float nonSkinW = 1.0 - skinMask * 0.90;
+                    // Only boost genuine subtle detail; suppress huge lamp/window contrast jumps
+                    vec3 detail = clamp(diffVec, vec3(-0.055), vec3(0.055));
+                    float edgeFade = 1.0 - smoothstep(0.08, 0.24, abs(dot(diffVec, W_LUMA)));
+                    outColor += detail * (uClarity * 0.65 * nonSkinW * edgeFade);
                 }
             }
 
-            // BeautyPlus porcelain log/gamma brightening lift
-            if (uBrighten > 0.01) {
-                float brightW = 0.28 + skinMask * 0.72;
-                float gamma = 1.0 - uBrighten * 0.42;
+            // 3. Natural skin-only radiance lift (keeps night background & dark hair deep & rich!)
+            if (uBrighten > 0.01 && skinMask > 0.01) {
+                float gamma = 1.0 - uBrighten * 0.24;
                 vec3 lifted = pow(clamp(outColor, 0.0001, 1.0), vec3(gamma));
-                float logK = 1.0 + uBrighten * 2.1;
-                vec3 logGlow = log(outColor * logK + 1.0) / log(2.0 + uBrighten * 2.1);
-                vec3 radiant = mix(lifted, logGlow, 0.42);
-                outColor = mix(outColor, radiant, brightW);
+                // Subtle screen-style sheen without milky washout
+                float glowW = skinMask * (0.72 + 0.28 * smoothstep(0.20, 0.70, centralLuma));
+                outColor = mix(outColor, lifted, clamp(glowW, 0.0, 0.92));
             }
 
-            // Healthy rosy / peach complexion tint on skin
-            if (uWarmth > 0.01 && skinMask > 0.02) {
-                outColor += vec3(0.085, 0.026, -0.028) * (uWarmth * skinMask);
+            // 4. Healthy subtle rosy/peach complexion warmth on skin only
+            if (uWarmth > 0.01 && skinMask > 0.01) {
+                float wAmt = uWarmth * skinMask;
+                outColor += vec3(0.048, 0.015, -0.016) * wAmt;
             }
 
-            // Targeted T-zone oil / glare highlight roll-off (de-shine)
-            if (uDeShine > 0.01 && skinMask > 0.12 && centralLuma > 0.62) {
-                float reduceAmt = (centralLuma - 0.62) * uDeShine * 0.48 * skinMask;
+            // 5. Gentle T-zone glare / oil reduction on shiny forehead, nose, & cheeks
+            if (uDeShine > 0.01 && skinMask > 0.15 && centralLuma > 0.66) {
+                float excess = centralLuma - 0.66;
+                float reduceAmt = excess * uDeShine * 0.34 * skinMask;
                 outColor -= vec3(reduceAmt);
             }
 
-            // Cool-to-warm white balance temperature shift
+            // 6. Subtle cool-to-warm white balance temperature shift
             if (abs(uTemperature) > 0.01) {
-                float tempW = mix(1.0, 0.78, skinMask);
-                outColor += vec3(uTemperature * 0.10, uTemperature * 0.02, -uTemperature * 0.11) * tempW;
+                outColor += vec3(uTemperature * 0.065, uTemperature * 0.012, -uTemperature * 0.072);
             }
 
-            // Subtle contrast anchor keeps porcelain skin crisp & dimensional
-            if (uBrighten > 0.12 || uSmooth > 0.30) {
-                float contrast = 1.0 + uBrighten * 0.07;
+            // 7. Gentle photographic contrast anchor so skin glows cleanly with natural depth
+            if (uBrighten > 0.12 || uSmooth > 0.35) {
+                float contrast = 1.0 + uBrighten * 0.06 + uSmooth * 0.03;
                 outColor = (outColor - 0.5) * contrast + 0.5;
             }
 
