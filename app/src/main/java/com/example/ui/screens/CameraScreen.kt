@@ -73,6 +73,8 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Timer3
 import androidx.compose.material.icons.rounded.TimerOff
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -96,7 +98,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -242,6 +246,7 @@ fun CameraScreen(
     var focusTapPoint by remember { mutableStateOf<Offset?>(null) }
     var showShutterFlash by remember { mutableStateOf(false) }
     var countdownRemaining by remember { mutableStateOf(0) }
+    var previewScaleMode by remember { mutableStateOf(StampPreviewScaleMode.MINI) }
 
     val captureExecutor = remember { Executors.newSingleThreadExecutor() }
 
@@ -418,7 +423,7 @@ fun CameraScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -522,15 +527,15 @@ fun CameraScreen(
             }
         }
 
-        // Camera Viewfinder frame
+        // Camera Viewfinder frame (maximized width & height for unobstructed framing)
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .padding(horizontal = 4.dp)
+                .clip(RoundedCornerShape(18.dp))
                 .background(CorporateNavy)
-                .border(1.5.dp, PosOrange.copy(alpha = 0.50f), RoundedCornerShape(24.dp))
+                .border(1.5.dp, PosOrange.copy(alpha = 0.50f), RoundedCornerShape(18.dp))
                 .pointerInput(boundCamera, previewWidthPx, previewHeightPx) {
                     detectTapGestures { offset ->
                         val cam = boundCamera ?: return@detectTapGestures
@@ -587,8 +592,18 @@ fun CameraScreen(
                 }
             }
 
+            val stampHasOwnBrand = uiState.stamp.style in setOf(
+                com.example.data.model.StampStyle.FROST_STAMP,
+                com.example.data.model.StampStyle.SLIM_RIBBON,
+                com.example.data.model.StampStyle.TACTICAL_HUD,
+                com.example.data.model.StampStyle.CORP_FRAME,
+                com.example.data.model.StampStyle.MAP_MODERN,
+                com.example.data.model.StampStyle.POS_OFFICIAL,
+                com.example.data.model.StampStyle.POLAROID,
+                com.example.data.model.StampStyle.BADGE_SEAL,
+            )
             // Subtle Kopnuspos top-left corner badge when not overlapping stamp
-            if (uiState.stamp.showLogo && uiState.stamp.position != com.example.data.model.StampPosition.TOP_LEFT) {
+            if (uiState.stamp.showLogo && uiState.stamp.position != com.example.data.model.StampPosition.TOP_LEFT && !stampHasOwnBrand) {
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -611,60 +626,123 @@ fun CameraScreen(
                 }
             }
 
-            // Hold-to-compare raw original badge (top-right inside viewfinder)
-            if (uiState.beauty.isEnabled) {
+            // Top-right compact camera overlay controls: Stamp Preview toggle + Hold-to-Compare
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (isComparingOriginal) PosOrange else GlassDark,
+                    color = if (previewScaleMode == StampPreviewScaleMode.HIDDEN) PosOrange.copy(alpha = 0.85f) else GlassDark,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(12.dp)
                         .minimumInteractiveComponentSize()
                         .border(1.dp, GlassBorder, CircleShape)
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onPress = {
-                                    isComparingOriginal = true
-                                    tryAwaitRelease()
-                                    isComparingOriginal = false
-                                },
-                            )
+                        .clip(CircleShape)
+                        .clickable {
+                            previewScaleMode = when (previewScaleMode) {
+                                StampPreviewScaleMode.MINI -> StampPreviewScaleMode.HIDDEN
+                                StampPreviewScaleMode.HIDDEN -> StampPreviewScaleMode.FULL
+                                StampPreviewScaleMode.FULL -> StampPreviewScaleMode.MINI
+                            }
                         }
-                        .testTag("beauty_compare_button"),
+                        .testTag("stamp_preview_size_toggle"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Compare,
-                            contentDescription = stringResource(R.string.action_hold_compare),
+                            imageVector = if (previewScaleMode == StampPreviewScaleMode.HIDDEN) {
+                                Icons.Rounded.VisibilityOff
+                            } else {
+                                Icons.Rounded.Visibility
+                            },
+                            contentDescription = "Ukuran pratinjau watermark",
                             tint = PureIvory,
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(13.dp),
                         )
                         Text(
-                            text = if (isComparingOriginal) "Asli" else "Tahan: Asli",
-                            fontSize = 10.sp,
+                            text = previewScaleMode.label,
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = PureIvory,
                         )
                     }
                 }
+
+                if (uiState.beauty.isEnabled) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isComparingOriginal) PosOrange else GlassDark,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .border(1.dp, GlassBorder, CircleShape)
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onPress = {
+                                        isComparingOriginal = true
+                                        tryAwaitRelease()
+                                        isComparingOriginal = false
+                                    },
+                                )
+                            }
+                            .testTag("beauty_compare_button"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Compare,
+                                contentDescription = stringResource(R.string.action_hold_compare),
+                                tint = PureIvory,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = if (isComparingOriginal) "Asli" else "Tahan: Asli",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PureIvory,
+                            )
+                        }
+                    }
+                }
             }
 
             // Live Kopnuspos Timestamp + GPS + Employee Stamp Overlay
-            LiveStampOverlay(
-                timestampMillis = uiState.currentTimeMillis,
-                gps = uiState.gps,
-                profile = uiState.profile,
-                activityNote = uiState.activeActivityNote,
-                visitInfo = uiState.visitInfo,
-                geofence = uiState.geofenceEvaluation,
-                preferences = uiState.stamp,
-                onEditProfileClick = onOpenProfileTab,
-                modifier = Modifier.fillMaxSize(),
-            )
+            // Defaults to compact MINI scale (66%) anchored at the edge so full face stays visible.
+            // Saved JPEG photos always receive the crisp full-resolution stamp.
+            if (previewScaleMode != StampPreviewScaleMode.HIDDEN) {
+                val previewScale = if (previewScaleMode == StampPreviewScaleMode.MINI) 0.66f else 1f
+                val origin = when (uiState.stamp.position) {
+                    com.example.data.model.StampPosition.TOP_LEFT -> TransformOrigin(0.5f, 0f)
+                    com.example.data.model.StampPosition.BOTTOM_LEFT -> TransformOrigin(0f, 1f)
+                    com.example.data.model.StampPosition.BOTTOM_RIGHT -> TransformOrigin(1f, 1f)
+                    com.example.data.model.StampPosition.BOTTOM_FULL -> TransformOrigin(0.5f, 1f)
+                }
+                LiveStampOverlay(
+                    timestampMillis = uiState.currentTimeMillis,
+                    gps = uiState.gps,
+                    profile = uiState.profile,
+                    activityNote = uiState.activeActivityNote,
+                    visitInfo = uiState.visitInfo,
+                    geofence = uiState.geofenceEvaluation,
+                    preferences = uiState.stamp,
+                    onEditProfileClick = onOpenProfileTab,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = previewScale
+                            scaleY = previewScale
+                            transformOrigin = origin
+                        },
+                )
+            }
 
             // Animated countdown overlay when timer active
             if (countdownRemaining > 0) {
@@ -739,19 +817,19 @@ fun CameraScreen(
             }
         }
 
-        // Bottom Controls Dock
+        // Bottom Controls Dock (compact spacing to give maximum viewfinder height)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(top = 5.dp, bottom = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             // Activity quick chips
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ActivityPresets.items.forEach { preset ->
@@ -989,11 +1067,11 @@ fun CameraScreen(
                 val isFakeBlocked = uiState.stamp.strictAntiFakeGps && uiState.gps.security.isBlocked
                 Box(
                     modifier = Modifier
-                        .size(78.dp)
+                        .size(66.dp)
                         .scale(shutterScale)
                         .clip(CircleShape)
-                        .border(4.dp, if (isFakeBlocked) Color(0xFFEF4444) else PosOrange, CircleShape)
-                        .padding(6.dp)
+                        .border(3.5.dp, if (isFakeBlocked) Color(0xFFEF4444) else PosOrange, CircleShape)
+                        .padding(5.dp)
                         .clip(CircleShape)
                         .background(if (isFakeBlocked) Color(0xFFEF4444).copy(alpha = 0.25f) else PureIvory)
                         .clickable(enabled = !uiState.isCapturing && !cameraUnavailable) {
@@ -1157,4 +1235,10 @@ private fun vibrateShort(context: Context) {
             }
         }
     }
+}
+
+private enum class StampPreviewScaleMode(val label: String) {
+    MINI("Mini"),
+    HIDDEN("Sembunyi"),
+    FULL("Penuh"),
 }

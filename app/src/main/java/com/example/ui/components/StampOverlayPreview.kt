@@ -7,8 +7,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -131,6 +133,75 @@ fun LiveStampOverlay(
 
     Box(modifier = modifier) {
         when (preferences.style) {
+            StampStyle.FROST_STAMP -> FrostStampOverlayCard(
+                timeText = timeText,
+                dateText = dateText,
+                profile = profile,
+                activityNote = activityNote,
+                visitInfo = visitInfo,
+                geofence = geofence,
+                gps = gps,
+                addrText = addrText,
+                preferences = preferences,
+                onEditProfileClick = onEditProfileClick,
+                modifier = Modifier
+                    .align(if (preferences.position == StampPosition.TOP_LEFT) Alignment.TopCenter else Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+            )
+            StampStyle.SLIM_RIBBON -> SlimRibbonOverlayCard(
+                timeText = timeText,
+                timestampMillis = timestampMillis,
+                profile = profile,
+                activityNote = activityNote,
+                gps = gps,
+                addrText = addrText,
+                onEditProfileClick = onEditProfileClick,
+                modifier = Modifier
+                    .align(if (preferences.position == StampPosition.TOP_LEFT) Alignment.TopCenter else Alignment.BottomCenter)
+                    .fillMaxWidth(),
+            )
+            StampStyle.TACTICAL_HUD -> TacticalHudOverlayCard(
+                timeText = timeText,
+                dateText = dateText,
+                profile = profile,
+                activityNote = activityNote,
+                geofence = geofence,
+                gps = gps,
+                addrText = addrText,
+                onEditProfileClick = onEditProfileClick,
+                modifier = Modifier
+                    .align(if (preferences.position == StampPosition.TOP_LEFT) Alignment.TopCenter else Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+            )
+            StampStyle.CORP_FRAME -> CorpFrameOverlayCard(
+                timeText = timeText,
+                dateText = dateText,
+                profile = profile,
+                activityNote = activityNote,
+                gps = gps,
+                addrText = addrText,
+                preferences = preferences,
+                onEditProfileClick = onEditProfileClick,
+                modifier = Modifier
+                    .align(if (preferences.position == StampPosition.TOP_LEFT) Alignment.TopCenter else Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+            )
+            StampStyle.MAP_MODERN -> MapModernOverlayCard(
+                timeText = timeText,
+                timestampMillis = timestampMillis,
+                profile = profile,
+                activityNote = activityNote,
+                gps = gps,
+                addrText = addrText,
+                onEditProfileClick = onEditProfileClick,
+                modifier = Modifier
+                    .align(if (preferences.position == StampPosition.TOP_LEFT) Alignment.TopCenter else Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+            )
             StampStyle.POS_OFFICIAL -> PosOfficialOverlayCard(
                 timeText = timeText,
                 dateText = dateText,
@@ -295,17 +366,19 @@ private fun GlassStampCard(
             .clickable(onClick = onEditProfileClick),
     ) {
         Row(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier
+                .height(IntrinsicSize.Min)
+                .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .width(3.5.dp)
-                    .height(if (visitInfo.hasContent || geofence.isActive) 114.dp else 94.dp)
+                    .width(3.dp)
+                    .fillMaxHeight()
                     .clip(RoundedCornerShape(4.dp))
                     .background(PosOrange),
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(7.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -316,7 +389,7 @@ private fun GlassStampCard(
                         text = timeText,
                         fontFamily = SpaceGroteskFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
+                        fontSize = 13.5.sp,
                         color = PureIvory,
                         maxLines = 1,
                     )
@@ -325,12 +398,12 @@ private fun GlassStampCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            KopnusposEmblemBadge(sizeDp = 14)
+                            KopnusposEmblemBadge(sizeDp = 12)
                             Text(
                                 text = "KOPNUSPOS",
                                 fontFamily = SpaceGroteskFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 8.sp,
+                                fontSize = 7.5.sp,
                                 color = PureIvory,
                             )
                         }
@@ -339,13 +412,13 @@ private fun GlassStampCard(
                 Text(
                     text = dateText,
                     style = MaterialTheme.typography.bodySmall,
-                    fontSize = 9.5.sp,
+                    fontSize = 8.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = PosOrange,
                 )
                 HorizontalDivider(
                     color = Color.White.copy(alpha = 0.16f),
-                    modifier = Modifier.padding(vertical = 4.dp),
+                    modifier = Modifier.padding(vertical = 2.dp),
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -355,12 +428,12 @@ private fun GlassStampCard(
                         imageVector = Icons.Rounded.Badge,
                         contentDescription = null,
                         tint = if (profile.hasValidName) PosOrange else GpsAmber,
-                        modifier = Modifier.size(12.dp),
+                        modifier = Modifier.size(11.dp),
                     )
                     Text(
                         text = if (profile.hasValidName) profile.displayName else "Ketuk untuk atur Nama Pegawai",
                         style = MaterialTheme.typography.titleSmall,
-                        fontSize = 11.5.sp,
+                        fontSize = 10.sp,
                         color = if (profile.hasValidName) PureIvory else GpsAmber,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -369,54 +442,38 @@ private fun GlassStampCard(
                 if (metaText.isNotBlank() && profile.hasValidName) {
                     Text(
                         text = metaText,
-                        fontSize = 9.sp,
+                        fontSize = 8.sp,
                         color = SoftFrost.copy(alpha = 0.85f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (activityNote.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(PosOrange.copy(alpha = 0.9f))
-                            .padding(horizontal = 7.dp, vertical = 1.5.dp),
-                    ) {
-                        Text(
-                            text = activityNote,
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PosOrangeSoft,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                if (visitInfo.hasContent) {
-                    Spacer(modifier = Modifier.height(2.dp))
+                if (activityNote.isNotBlank() || visitInfo.hasContent) {
                     Text(
-                        text = visitInfo.summaryLine,
-                        fontSize = 9.sp,
+                        text = listOfNotNull(
+                            activityNote.takeIf { it.isNotBlank() },
+                            visitInfo.summaryLine.takeIf { it.isNotBlank() },
+                        ).joinToString(" • "),
+                        fontSize = 8.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = PosOrangeSoft,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = gpsLine,
                     fontFamily = JetBrainsMonoFamily,
-                    fontSize = 8.5.sp,
+                    fontSize = 7.8.sp,
                     color = if (gps.hasCoordinates) GpsEmerald else GpsAmber,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = addrText,
-                    fontSize = 8.5.sp,
-                    color = SoftFrost.copy(alpha = 0.8f),
-                    maxLines = 2,
+                    fontSize = 7.8.sp,
+                    color = SoftFrost.copy(alpha = 0.82f),
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (geofence.isActive) {

@@ -67,6 +67,11 @@ object StampRenderer {
         val monoFont = ResourcesCompat.getFont(context, R.font.jetbrains_mono) ?: Typeface.MONOSPACE
 
         val skipCornerPill = payload.preferences.style in setOf(
+            StampStyle.FROST_STAMP,
+            StampStyle.SLIM_RIBBON,
+            StampStyle.TACTICAL_HUD,
+            StampStyle.CORP_FRAME,
+            StampStyle.MAP_MODERN,
             StampStyle.POS_OFFICIAL,
             StampStyle.POLAROID,
             StampStyle.BADGE_SEAL,
@@ -76,6 +81,11 @@ object StampRenderer {
         }
 
         when (payload.preferences.style) {
+            StampStyle.FROST_STAMP -> StampReferenceStyles.drawFrostStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
+            StampStyle.SLIM_RIBBON -> StampReferenceStyles.drawSlimRibbonStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
+            StampStyle.TACTICAL_HUD -> StampReferenceStyles.drawTacticalHudStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
+            StampStyle.CORP_FRAME -> StampReferenceStyles.drawCorpFrameStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
+            StampStyle.MAP_MODERN -> StampReferenceStyles.drawMapModernStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
             StampStyle.POS_OFFICIAL -> StampExtraStyles.drawPosOfficialStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
             StampStyle.GLASS -> drawGlassCardStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
             StampStyle.COMPLETE_PRO -> StampExtraStyles.drawCompleteProStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)

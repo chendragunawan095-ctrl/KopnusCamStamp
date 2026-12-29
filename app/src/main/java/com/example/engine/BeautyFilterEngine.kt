@@ -6,21 +6,21 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
- * On-device high-resolution clean-face beauty engine matching the artifact-free real-time
- * GPU shader (`BeautyGlShader`).
+ * On-device high-resolution "Real Skin" portrait retouching engine matching the real-time
+ * GPU shader (`BeautyGlShader`) so saved photos look like **authentic healthy human skin**
+ * rather than a blurry camera filter.
  *
- * Pipeline:
- * 1. Smooth saturation-aware YCbCr skin probability mask tuned for Indonesian skin tones
- *    (cleanly rejects dark hair, glasses frames, night backgrounds, & bright white lamps).
- * 2. Two-pass separable surface blur (silky low-frequency base).
- * 3. True continuous **Gaussian bilateral range weight** `exp(-(d^2)/(2*sigma^2))` —
- *    zero hard threshold cutoffs, zero inverted high-pass blotches!
- * 4. Skin-only natural gamma radiance lift (keeps background & shadows deep and rich).
- * 5. Subtle rosy/peach tint, gentle T-zone oil roll-off, & clamped non-skin detail clarity.
+ * Techniques:
+ * 1. **Chroma-vs-Luma Frequency Separation**: Evens out blotchy color stronger than luminance
+ *    so natural 3D facial contours, cheekbones, & nose bridge stay realistic.
+ * 2. **Natural Micro-Pore Retention**: Preserves subtle clamped high-frequency pore grain
+ *    (`srcLuma - blurLuma`) so skin stays believable up close.
+ * 3. **Local Redness Tamer**: Gently calms reddish acne/irritation spikes vs neighbors.
+ * 4. **Midtone Bell Radiance**: Lifts tired dull midtones while keeping shadows & highlights real.
+ * 5. **Subtle Organic Micro-Grain**: Prevents flat waxy banding on smoothed skin areas.
  */
 object BeautyFilterEngine {
 
@@ -47,45 +47,37 @@ object BeautyFilterEngine {
         val clarity = settings.clarityLevel.coerceIn(0f, 1f)
         val temperature = settings.temperature.coerceIn(-1f, 1f)
 
-        // Matches BeautyGlShader: subtle natural skin-only gamma lift (no milky log washout)
-        val gamma = 1f - brighten * 0.24f
-        val brightenLut = IntArray(256) { v ->
-            val norm = (v / 255f).coerceAtLeast(0.0001f)
-            (norm.pow(gamma) * 255f).toInt().coerceIn(0, 255)
-        }
-
-        // Precompute Gaussian bilateral range lookup indexed by squared RGB distance (0..195075 -> bucketed)
-        val sigma = (0.075f + smooth * 0.095f) * 255f
+        // Precompute Gaussian bilateral range lookup indexed by integer RGB Euclidean distance
+        val sigma = (0.068f + smooth * 0.082f) * 255f
         val twoSigmaSq = 2f * sigma * sigma
         val rangeWeightLut = FloatArray(443) { dist ->
             exp(-(dist * dist) / twoSigmaSq)
         }
 
-        // Subtle healthy rosy/peach warmth (matches BeautyGlShader vec3(0.048, 0.015, -0.016))
-        val warmR = warmth * 12.2f
-        val warmG = warmth * 3.8f
-        val warmB = -(warmth * 4.1f)
+        val warmR = warmth * 8.2f
+        val warmG = warmth * 2.6f
+        val warmB = -(warmth * 2.8f)
 
-        // Subtle cool-to-warm white balance shift (matches BeautyGlShader)
-        val tempR = temperature * 16.6f
-        val tempG = temperature * 3.1f
-        val tempB = -(temperature * 18.4f)
+        val tempR = temperature * 14.0f
+        val tempG = temperature * 2.5f
+        val tempB = -(temperature * 15.8f)
+
+        val poreKeep = 0.30f + (1f - smooth) * 0.25f
+        val grainStrength = 2.55f * smooth // ~0.010 in 0..1 scale
 
         val luma = IntArray(count)
-        val skinMask = FloatArray(count) // 0f..1f
+        val skinMask = FloatArray(count)
 
         for (i in 0 until count) {
             val px = srcPixels[i]
             val r = (px ushr 16) and 0xFF
             val g = (px ushr 8) and 0xFF
             val b = px and 0xFF
-
             val y = (77 * r + 150 * g + 29 * b) ushr 8
             luma[i] = y
             skinMask[i] = computeSkinMask(r, g, b, y)
         }
 
-        // Two-pass separable box blur produces a silky wide-radius Gaussian proxy base
         val blurPixels = if (smooth > 0.01f || clarity > 0.01f) {
             val minDim = min(width, height)
             val radius = (minDim * (0.007f + smooth * 0.015f)).toInt().coerceIn(3, 22)
@@ -99,10 +91,9 @@ object BeautyFilterEngine {
         val outPixels = IntArray(count)
         val applyTemp = abs(temperature) > 0.01f
         val applyClarity = clarity > 0.01f
-        val clarityGain = clarity * 0.65f
-        val applyContrast = brighten > 0.12f || smooth > 0.35f
-        val contrastFactor = 1f + brighten * 0.06f + smooth * 0.03f
-        val maxSmoothGain = smooth * 0.88f
+        val clarityGain = clarity * 0.62f
+        val applyContrast = brighten > 0.10f || smooth > 0.30f
+        val contrastFactor = 1f + brighten * 0.04f + smooth * 0.03f
 
         for (i in 0 until count) {
             val px = srcPixels[i]
@@ -112,91 +103,111 @@ object BeautyFilterEngine {
             val b = px and 0xFF
 
             val mask = skinMask[i]
-            val y = luma[i]
+            val srcY = luma[i].toFloat()
 
-            var outR = r
-            var outG = g
-            var outB = b
+            var outR = r.toFloat()
+            var outG = g.toFloat()
+            var outB = b.toFloat()
 
             if (blurPixels != null) {
                 val bp = blurPixels[i]
-                val br = (bp ushr 16) and 0xFF
-                val bg = (bp ushr 8) and 0xFF
-                val bb = bp and 0xFF
+                val br = ((bp ushr 16) and 0xFF).toFloat()
+                val bg = ((bp ushr 8) and 0xFF).toFloat()
+                val bb = (bp and 0xFF).toFloat()
                 val dr = r - br
                 val dg = g - bg
                 val db = b - bb
+                val blurY = 0.299f * br + 0.587f * bg + 0.114f * bb
 
-                // 1. Continuous Gaussian bilateral skin smoothing — zero hard cutoffs / blotches
                 if (smooth > 0.01f && mask > 0.01f) {
-                    val dist = sqrt((dr * dr + dg * dg + db * db).toFloat()).toInt().coerceIn(0, 442)
-                    val rangeWeight = rangeWeightLut[dist]
-                    val contourGuard = smoothstep(36f, 77f, y.toFloat())
-                    val blend = (mask * rangeWeight * (0.42f + 0.58f * contourGuard) * maxSmoothGain)
-                        .coerceIn(0f, 0.86f)
-                    val invBlend = 1f - blend
-                    outR = (outR * invBlend + br * blend).toInt()
-                    outG = (outG * invBlend + bg * blend).toInt()
-                    outB = (outB * invBlend + bb * blend).toInt()
+                    val dist = sqrt(dr * dr + dg * dg + db * db).toInt().coerceIn(0, 442)
+                    val rangeW = rangeWeightLut[dist]
+                    val contourGuard = smoothstep(36f, 77f, srcY)
+                    val baseW = mask * rangeW * (0.45f + 0.55f * contourGuard)
+
+                    // 1) Stronger chroma evening (natural even skin tone without waxiness)
+                    val chromaMix = (baseW * smooth * 0.80f).coerceIn(0f, 0.82f)
+                    val evenCr = (r - srcY) * (1f - chromaMix) + (br - blurY) * chromaMix
+                    val evenCg = (g - srcY) * (1f - chromaMix) + (bg - blurY) * chromaMix
+                    val evenCb = (b - srcY) * (1f - chromaMix) + (bb - blurY) * chromaMix
+
+                    // 2) Gentler luma smoothing + subtle natural pore retention
+                    val lumaMix = (baseW * smooth * 0.52f).coerceIn(0f, 0.58f)
+                    val evenY = srcY * (1f - lumaMix) + blurY * lumaMix
+                    val microPore = (srcY - blurY).coerceIn(-5.6f, 5.6f) * poreKeep * baseW
+
+                    val finalY = evenY + microPore
+                    outR = finalY + evenCr
+                    outG = finalY + evenCg
+                    outB = finalY + evenCb
+
+                    // 3) Subtle local redness tamer
+                    val excessRed = ((r - g) - (br - bg) - 3.0f).coerceAtLeast(0f)
+                    outR -= excessRed * 0.55f * baseW * smooth
+
+                    // 4) Ultra-subtle deterministic organic grain inside smoothed skin
+                    val hash = ((i * 374761393) xor (i ushr 13)) and 0xFF
+                    val grain = (hash / 255f - 0.5f) * grainStrength * baseW
+                    outR += grain
+                    outG += grain
+                    outB += grain
                 }
 
-                // 2. Clamped gentle high-frequency clarity on non-skin features (no edge halos)
+                // Clamped gentle clarity on eyes, brows, hair, glasses, & uniform (no lamp halos)
                 if (applyClarity && mask < 0.65f) {
                     val nonSkinW = 1f - mask * 0.90f
-                    val dLuma = abs((77 * dr + 150 * dg + 29 * db) ushr 8).toFloat()
-                    val edgeFade = 1f - smoothstep(20f, 61f, dLuma)
+                    val dLuma = abs(srcY - blurY)
+                    val edgeFade = 1f - smoothstep(20f, 56f, dLuma)
                     val mult = clarityGain * nonSkinW * edgeFade
                     if (mult > 0.001f) {
-                        outR += (dr.coerceIn(-14, 14) * mult).toInt()
-                        outG += (dg.coerceIn(-14, 14) * mult).toInt()
-                        outB += (db.coerceIn(-14, 14) * mult).toInt()
+                        outR += dr.coerceIn(-12f, 12f) * mult
+                        outG += dg.coerceIn(-12f, 12f) * mult
+                        outB += db.coerceIn(-12f, 12f) * mult
                     }
                 }
             }
 
-            // 3. Natural skin-only radiance lift (preserves dark hair & rich night backgrounds)
+            // Midtone-only bell curve radiance lift (brightens tired skin without washing shadows)
             if (brighten > 0.01f && mask > 0.01f) {
-                val glowW = (mask * (0.72f + 0.28f * smoothstep(51f, 179f, y.toFloat()))).coerceIn(0f, 0.92f)
-                val invGlow = 1f - glowW
-                outR = (outR * invGlow + brightenLut[outR.coerceIn(0, 255)] * glowW).toInt()
-                outG = (outG * invGlow + brightenLut[outG.coerceIn(0, 255)] * glowW).toInt()
-                outB = (outB * invGlow + brightenLut[outB.coerceIn(0, 255)] * glowW).toInt()
+                val yOut = ((0.299f * outR + 0.587f * outG + 0.114f * outB) / 255f).coerceIn(0f, 1f)
+                val midBell = 4f * yOut * (1f - yOut)
+                val lift = brighten * 37f * midBell * mask
+                outR += lift
+                outG += lift
+                outB += lift
             }
 
-            // 4. Healthy subtle rosy/peach warmth on skin only
+            // Very subtle healthy warmth on skin only
             if (warmth > 0.01f && mask > 0.01f) {
-                outR += (warmR * mask).toInt()
-                outG += (warmG * mask).toInt()
-                outB += (warmB * mask).toInt()
+                outR += warmR * mask
+                outG += warmG * mask
+                outB += warmB * mask
             }
 
-            // 5. Gentle T-zone glare / oil reduction on shiny forehead, nose, & cheeks
-            if (deShine > 0.01f && mask > 0.15f && y > 168) {
-                val excess = y - 168
-                val shineReduce = (excess * deShine * 0.34f * mask).toInt()
-                outR -= shineReduce
-                outG -= shineReduce
-                outB -= shineReduce
+            // Gentle T-zone glare / oil roll-off
+            if (deShine > 0.01f && mask > 0.15f && srcY > 173f) {
+                val reduceAmt = (srcY - 173f) * deShine * 0.30f * mask
+                outR -= reduceAmt
+                outG -= reduceAmt
+                outB -= reduceAmt
             }
 
-            // 6. Subtle cool-to-warm white balance temperature shift
             if (applyTemp) {
-                outR += tempR.toInt()
-                outG += tempG.toInt()
-                outB += tempB.toInt()
+                outR += tempR
+                outG += tempG
+                outB += tempB
             }
 
-            // 7. Gentle photographic contrast anchor for natural facial depth
             if (applyContrast) {
-                outR = (((outR - 128) * contrastFactor) + 128f).toInt()
-                outG = (((outG - 128) * contrastFactor) + 128f).toInt()
-                outB = (((outB - 128) * contrastFactor) + 128f).toInt()
+                outR = ((outR - 128f) * contrastFactor) + 128f
+                outG = ((outG - 128f) * contrastFactor) + 128f
+                outB = ((outB - 128f) * contrastFactor) + 128f
             }
 
             outPixels[i] = a or
-                (outR.coerceIn(0, 255) shl 16) or
-                (outG.coerceIn(0, 255) shl 8) or
-                outB.coerceIn(0, 255)
+                (outR.toInt().coerceIn(0, 255) shl 16) or
+                (outG.toInt().coerceIn(0, 255) shl 8) or
+                outB.toInt().coerceIn(0, 255)
         }
 
         val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -207,10 +218,6 @@ object BeautyFilterEngine {
         return result
     }
 
-    /**
-     * Smooth saturation-aware YCbCr skin detector tuned for Indonesian / Southeast Asian
-     * skin tones; cleanly rejects neutral dark shadows, hair, glasses, & bright white lamps.
-     */
     private fun computeSkinMask(r: Int, g: Int, b: Int, y: Int): Float {
         if (y < 26 || y > 245) return 0f
         val maxC = max(r, max(g, b))
@@ -246,7 +253,6 @@ object BeautyFilterEngine {
         val dst = IntArray(src.size)
         val window = radius * 2 + 1
 
-        // Horizontal pass with sliding window sum
         for (y in 0 until height) {
             val rowOffset = y * width
             var rSum = 0
@@ -277,7 +283,6 @@ object BeautyFilterEngine {
             }
         }
 
-        // Vertical pass with sliding window sum
         for (x in 0 until width) {
             var rSum = 0
             var gSum = 0

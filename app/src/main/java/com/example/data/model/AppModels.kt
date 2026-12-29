@@ -17,27 +17,28 @@ enum class BeautyPreset(
     val temperature: Float,
 ) {
     OFF("off", "Asli", "Tanpa filter", 0f, 0f, 0f, 0f, 0f, 0f),
-    NATURAL("natural", "Natural", "Halus tipis", 0.35f, 0.22f, 0.18f, 0.25f, 0.25f, 0.05f),
-    CLEAN("clean", "Bersih", "Rapi standar", 0.65f, 0.45f, 0.28f, 0.45f, 0.35f, 0.08f),
-    GLOWING("glowing", "Glowing", "Cerah sehat", 0.85f, 0.68f, 0.45f, 0.30f, 0.30f, 0.15f),
-    FRESH_MORNING("fresh_morning", "Segar Pagi", "Adem & cerah", 0.55f, 0.58f, 0.15f, 0.50f, 0.45f, -0.22f),
-    WARM_STUDIO("warm_studio", "Warm Studio", "Hangat elegan", 0.62f, 0.42f, 0.52f, 0.40f, 0.40f, 0.34f),
-    KOREA_SOFT("korea_soft", "Korea Soft", "Mulus pastel", 0.88f, 0.72f, 0.30f, 0.55f, 0.15f, -0.08f),
-    HD_CRISP("hd_crisp", "HD Tegas", "Tajam profesional", 0.42f, 0.30f, 0.16f, 0.65f, 0.80f, 0f);
+    REAL_SKIN("real_skin", "Kulit Asli", "Pori natural & rapi", 0.48f, 0.24f, 0.14f, 0.36f, 0.32f, 0.03f),
+    NATURAL("natural", "Natural", "Halus tipis", 0.35f, 0.20f, 0.14f, 0.28f, 0.28f, 0.03f),
+    CLEAN("clean", "Bersih", "Rapi standar", 0.62f, 0.38f, 0.22f, 0.45f, 0.38f, 0.06f),
+    GLOWING("glowing", "Glowing", "Cerah sehat", 0.78f, 0.56f, 0.34f, 0.34f, 0.32f, 0.10f),
+    FRESH_MORNING("fresh_morning", "Segar Pagi", "Adem & cerah", 0.52f, 0.44f, 0.12f, 0.48f, 0.44f, -0.18f),
+    WARM_STUDIO("warm_studio", "Warm Studio", "Hangat elegan", 0.58f, 0.34f, 0.38f, 0.42f, 0.40f, 0.24f),
+    KOREA_SOFT("korea_soft", "Korea Soft", "Mulus pastel", 0.80f, 0.58f, 0.24f, 0.52f, 0.18f, -0.06f),
+    HD_CRISP("hd_crisp", "HD Tegas", "Tajam profesional", 0.38f, 0.24f, 0.12f, 0.60f, 0.76f, 0f);
 
     companion object {
-        fun fromId(id: String): BeautyPreset = entries.firstOrNull { it.id == id } ?: CLEAN
+        fun fromId(id: String): BeautyPreset = entries.firstOrNull { it.id == id } ?: REAL_SKIN
     }
 }
 
 data class BeautySettings(
-    val preset: BeautyPreset = BeautyPreset.CLEAN,
-    val smoothLevel: Float = BeautyPreset.CLEAN.smooth,
-    val brightenLevel: Float = BeautyPreset.CLEAN.brighten,
-    val warmthLevel: Float = BeautyPreset.CLEAN.warmth,
-    val deShineLevel: Float = BeautyPreset.CLEAN.deShine,
-    val clarityLevel: Float = BeautyPreset.CLEAN.clarity,
-    val temperature: Float = BeautyPreset.CLEAN.temperature,
+    val preset: BeautyPreset = BeautyPreset.REAL_SKIN,
+    val smoothLevel: Float = BeautyPreset.REAL_SKIN.smooth,
+    val brightenLevel: Float = BeautyPreset.REAL_SKIN.brighten,
+    val warmthLevel: Float = BeautyPreset.REAL_SKIN.warmth,
+    val deShineLevel: Float = BeautyPreset.REAL_SKIN.deShine,
+    val clarityLevel: Float = BeautyPreset.REAL_SKIN.clarity,
+    val temperature: Float = BeautyPreset.REAL_SKIN.temperature,
 ) {
     val isEnabled: Boolean
         get() = smoothLevel > 0.01f ||
@@ -64,6 +65,11 @@ enum class StampStyle(
     val label: String,
     val subtitle: String,
 ) {
+    FROST_STAMP("frost_stamp", "Glass Kartu", "Kaca buram & chip"),
+    SLIM_RIBBON("slim_ribbon", "Pita Tipis", "Bar ringkas bawah"),
+    TACTICAL_HUD("tactical_hud", "HUD Taktis", "Radar & telemetri"),
+    CORP_FRAME("corp_frame", "Kartu Resmi", "Bingkai oranye"),
+    MAP_MODERN("map_modern", "Peta Modern", "Ikon peta lipat"),
     POS_OFFICIAL("pos_official", "Korporat Pos", "Kop resmi kantor"),
     GLASS("glass", "Glass Korporat", "Kaca modern"),
     COMPLETE_PRO("complete_pro", "Lengkap Pro", "DMS & telemetri"),
@@ -74,7 +80,7 @@ enum class StampStyle(
     BADGE_SEAL("badge_seal", "Cap Bundar", "Stempel pos");
 
     companion object {
-        fun fromId(id: String): StampStyle = entries.firstOrNull { it.id == id } ?: GLASS
+        fun fromId(id: String): StampStyle = entries.firstOrNull { it.id == id } ?: FROST_STAMP
     }
 }
 

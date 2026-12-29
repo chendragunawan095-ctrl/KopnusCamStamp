@@ -377,6 +377,11 @@ private fun BeautyTempSliderRow(
 }
 
 private fun stampStyleSwatch(style: StampStyle): Pair<Color, Color> = when (style) {
+    StampStyle.FROST_STAMP -> PosOrange to Color(0xFFDCD8D3)
+    StampStyle.SLIM_RIBBON -> PosOrange to Color(0xFF232830)
+    StampStyle.TACTICAL_HUD -> PosOrange to Color(0xFF0B1A2D)
+    StampStyle.CORP_FRAME -> PosOrange to Color(0xFF0D2D57)
+    StampStyle.MAP_MODERN -> PosOrange to Color(0xFF172E4E)
     StampStyle.POS_OFFICIAL -> PosOrange to PureIvory
     StampStyle.GLASS -> PosOrange to CorporateNavy
     StampStyle.COMPLETE_PRO -> PosOrange to Color(0xFF102E59)
