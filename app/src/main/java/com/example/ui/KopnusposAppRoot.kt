@@ -1,5 +1,9 @@
 package com.example.ui
 
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
@@ -32,6 +36,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,6 +49,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ui.components.ActivityNoteSheet
@@ -101,6 +109,7 @@ private val navDestinations = listOf(
 @Composable
 fun KopnusposAppRoot(viewModel: MainViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var captureFlashTrigger by remember { mutableIntStateOf(0) }
@@ -108,6 +117,33 @@ fun KopnusposAppRoot(viewModel: MainViewModel) {
     LaunchedEffect(Unit) {
         val caps = com.example.engine.DeviceCameraQualityHelper.queryCapabilities(context)
         viewModel.setDeviceCameraCapabilities(caps)
+    }
+
+    // Automatically remove in-app records whenever a photo is deleted in the system Gallery
+    DisposableEffect(lifecycleOwner, context) {
+        val resolver = context.applicationContext.contentResolver
+        val mediaObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                viewModel.scheduleGallerySync()
+            }
+        }
+        runCatching {
+            resolver.registerContentObserver(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                true,
+                mediaObserver,
+            )
+        }
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.syncDeletedGalleryPhotos(notifyIfRemoved = true)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+            runCatching { resolver.unregisterContentObserver(mediaObserver) }
+        }
     }
 
     LaunchedEffect(viewModel) {
@@ -264,6 +300,8 @@ fun KopnusposAppRoot(viewModel: MainViewModel) {
                                 onToggleGrid = viewModel::toggleGrid,
                                 onOpenBeautySheet = { viewModel.setBeautySheetVisible(true) },
                                 onOpenStampSheet = { viewModel.setStampSheetVisible(true) },
+                                onSelectBeautyPreset = viewModel::selectBeautyPreset,
+                                onSelectStampStyle = viewModel::updateStampStyle,
                                 onOpenActivitySheet = { viewModel.setActivitySheetVisible(true) },
                                 onOpenVisitSheet = { viewModel.setVisitSheetVisible(true) },
                                 onOpenSecuritySheet = { viewModel.setSecuritySheetVisible(true) },

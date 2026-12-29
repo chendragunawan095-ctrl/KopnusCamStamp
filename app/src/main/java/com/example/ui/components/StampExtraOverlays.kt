@@ -95,14 +95,15 @@ internal fun PosOfficialOverlayCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                KopnusposEmblemBadge(sizeDp = 16)
+                KopnusposWordmark(height = 13.5.dp, onDarkBackground = false)
                 Text(
-                    text = "KOPNUSPOS • KOPERASI NUSANTARA POS",
+                    text = "• KOPERASI NUSANTARA POS",
                     fontFamily = SpaceGroteskFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 8.5.sp,
+                    fontSize = 7.2.sp,
                     color = CorporateNavy,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Text(
@@ -253,14 +254,20 @@ internal fun CompleteProOverlayCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "TELEMETRI LENGKAP • KOPNUSPOS",
-                fontFamily = JetBrainsMonoFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 7.5.sp,
-                color = PosOrange,
-                maxLines = 1,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                KopnusposWordmark(height = 10.dp, onDarkBackground = true)
+                Text(
+                    text = "• TELEMETRI LENGKAP",
+                    fontFamily = JetBrainsMonoFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 7.sp,
+                    color = PosOrange,
+                    maxLines = 1,
+                )
+            }
             Text(
                 text = "SKOR ${gps.security.trustScore}",
                 fontFamily = JetBrainsMonoFamily,
@@ -505,14 +512,7 @@ internal fun PolaroidOverlayCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "• KOPNUSPOS •",
-                fontFamily = SpaceGroteskFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 8.sp,
-                color = PosOrange,
-                letterSpacing = 1.sp,
-            )
+            KopnusposWordmark(height = 12.5.dp, onDarkBackground = false)
             Text(
                 text = dateText,
                 fontSize = 8.sp,
@@ -611,13 +611,7 @@ internal fun BadgeSealOverlayCard(
                 )
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "KOPNUSPOS",
-                    fontFamily = SpaceGroteskFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 6.5.sp,
-                    color = PosOrange,
-                )
+                KopnusposWordmark(height = 7.5.dp, onDarkBackground = true)
                 Text(
                     text = timeShort,
                     fontFamily = JetBrainsMonoFamily,

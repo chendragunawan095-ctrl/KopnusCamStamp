@@ -1,5 +1,6 @@
 package com.example.engine
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -41,50 +42,6 @@ internal object StampReferenceStyles {
     private val AMBER = Color.parseColor("#F59E0B")
     private val CORAL = Color.parseColor("#EF4444")
 
-    private fun drawWordmark(
-        canvas: Canvas,
-        x: Float,
-        baselineY: Float,
-        textSizePx: Float,
-        posColor: Int,
-        displayFont: Typeface,
-    ): Float {
-        val italicBold = Typeface.create(displayFont, Typeface.BOLD_ITALIC)
-        val kopPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ORANGE
-            textSize = textSizePx
-            typeface = italicBold
-            letterSpacing = -0.02f
-        }
-        val posPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = posColor
-            textSize = textSizePx
-            typeface = italicBold
-            letterSpacing = -0.02f
-        }
-        val kopW = kopPaint.measureText("KOPNUS")
-        val posW = posPaint.measureText("POS")
-        canvas.drawText("KOPNUS", x, baselineY, kopPaint)
-        canvas.drawText("POS", x + kopW, baselineY, posPaint)
-
-        val totalW = kopW + posW
-        val swoopY = baselineY + textSizePx * 0.22f
-        val path = Path().apply {
-            moveTo(x, swoopY)
-            quadTo(x + totalW * 0.42f, swoopY - textSizePx * 0.19f, x + totalW, swoopY - textSizePx * 0.04f)
-        }
-        canvas.drawPath(
-            path,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ORANGE
-                style = Paint.Style.STROKE
-                strokeWidth = (textSizePx * 0.09f).coerceAtLeast(2f)
-                strokeCap = Paint.Cap.ROUND
-            },
-        )
-        return totalW
-    }
-
     /** 1) FROST_STAMP — Light frosted header + orange pill + dark glass body + 3 light chips. */
     fun drawFrostStamp(
         canvas: Canvas,
@@ -92,6 +49,7 @@ internal object StampReferenceStyles {
         h: Float,
         s: Float,
         payload: StampPayload,
+        wordmark: Bitmap?,
         displayFont: Typeface,
         bodyFont: Typeface,
         monoFont: Typeface,
@@ -145,7 +103,8 @@ internal object StampReferenceStyles {
 
         // Header strip
         canvas.drawRect(margin, top, margin + cardW, top + headerH, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = FROST_TOP })
-        drawWordmark(canvas, margin + pad, top + headerH * 0.62f, 36f * s, NAVY, displayFont)
+        val frostLogoH = 38f * s
+        StampRenderer.drawWordmark(canvas, wordmark, margin + pad, top + (headerH - frostLogoH) / 2f, frostLogoH, onDarkPill = false)
 
         // Glowing orange pill badge on right
         val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -223,6 +182,7 @@ internal object StampReferenceStyles {
         h: Float,
         s: Float,
         payload: StampPayload,
+        wordmark: Bitmap?,
         displayFont: Typeface,
         bodyFont: Typeface,
         monoFont: Typeface,
@@ -232,7 +192,9 @@ internal object StampReferenceStyles {
         canvas.drawRect(0f, top, w, top + barH, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SLIM_BG })
         canvas.drawRect(0f, top, w, top + 2f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#99FFFFFF") })
 
-        val wmW = drawWordmark(canvas, 26f * s, top + barH * 0.56f, 28f * s, WHITE, displayFont)
+        val slimLogoH = 26f * s
+        val slimPillH = slimLogoH + (slimLogoH * 0.18f).coerceAtLeast(3f) * 2f
+        val wmW = StampRenderer.drawWordmark(canvas, wordmark, 26f * s, top + (barH - slimPillH) / 2f, slimLogoH, onDarkPill = true)
         val divX = 26f * s + wmW + 20f * s
         canvas.drawLine(divX, top + 20f * s, divX, top + barH - 20f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#66FFFFFF"); strokeWidth = 1.6f * s
@@ -286,6 +248,7 @@ internal object StampReferenceStyles {
         h: Float,
         s: Float,
         payload: StampPayload,
+        wordmark: Bitmap?,
         displayFont: Typeface,
         bodyFont: Typeface,
         monoFont: Typeface,
@@ -321,7 +284,9 @@ internal object StampReferenceStyles {
         // Angled top header panel
         canvas.drawRect(margin, top, rect.right, top + headerH, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = HUD_HEADER })
         canvas.drawLine(margin, top + headerH, rect.right, top + headerH, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#6694A3B8"); strokeWidth = 1.5f * s })
-        val wmW = drawWordmark(canvas, margin + 24f * s, top + headerH * 0.64f, 28f * s, WHITE, displayFont)
+        val hudLogoH = 26f * s
+        val hudPillH = hudLogoH + (hudLogoH * 0.18f).coerceAtLeast(3f) * 2f
+        val wmW = StampRenderer.drawWordmark(canvas, wordmark, margin + 24f * s, top + (headerH - hudPillH) / 2f, hudLogoH, onDarkPill = true)
 
         val tagText = if (payload.activityNote.isNotBlank()) "GPS STAMP • ${payload.activityNote.uppercase()}" else "GPS STAMP • FIELD REPORT"
         val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = WHITE; textSize = 16.5f * s; typeface = Typeface.create(displayFont, Typeface.BOLD) }
@@ -394,6 +359,7 @@ internal object StampReferenceStyles {
         h: Float,
         s: Float,
         payload: StampPayload,
+        wordmark: Bitmap?,
         displayFont: Typeface,
         bodyFont: Typeface,
         monoFont: Typeface,
@@ -409,10 +375,11 @@ internal object StampReferenceStyles {
         canvas.save()
         canvas.clipPath(Path().apply { addRoundRect(rect, 22f * s, 22f * s, Path.Direction.CW) })
         canvas.drawRect(margin, top, rect.right, top + headerH, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = WHITE })
-        val wmW = drawWordmark(canvas, margin + 28f * s, top + headerH * 0.63f, 35f * s, NAVY, displayFont)
+        val corpLogoH = 36f * s
+        val wmW = StampRenderer.drawWordmark(canvas, wordmark, margin + 28f * s, top + (headerH - corpLogoH) / 2f, corpLogoH, onDarkPill = false)
         val divX = margin + 28f * s + wmW + 20f * s
         canvas.drawLine(divX, top + 18f * s, divX, top + headerH - 18f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#94A3B8"); strokeWidth = 2f * s })
-        val title = (payload.activityNote.ifBlank { payload.profile.branch.ifBlank { "KOPNUSPOS CAM" } }).uppercase()
+        val title = (payload.activityNote.ifBlank { payload.profile.branch.ifBlank { "GPS STAMP" } }).uppercase()
         canvas.drawText(title, divX + 20f * s, top + headerH * 0.61f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#1E3A5F"); textSize = 24f * s; typeface = Typeface.create(displayFont, Typeface.BOLD)
         })
@@ -458,6 +425,7 @@ internal object StampReferenceStyles {
         h: Float,
         s: Float,
         payload: StampPayload,
+        wordmark: Bitmap?,
         displayFont: Typeface,
         bodyFont: Typeface,
         monoFont: Typeface,
@@ -471,9 +439,11 @@ internal object StampReferenceStyles {
         val top = if (payload.preferences.position == StampPosition.TOP_LEFT) margin else h - margin - totalH
 
         // Top floating KOPNUSPOS wordmark pill on left
-        val wmBg = RectF(margin, top, margin + 228f * s, top + headerH)
-        canvas.drawRoundRect(wmBg, 14f * s, 14f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E8F8FAFC") })
-        drawWordmark(canvas, wmBg.left + 16f * s, wmBg.centerY() + 11f * s, 29f * s, NAVY, displayFont)
+        val mapLogoH = 30f * s
+        val wmW = StampRenderer.measureWordmarkWidth(wordmark, mapLogoH, onDarkPill = false)
+        val wmBg = RectF(margin, top, margin + wmW + 32f * s, top + headerH)
+        canvas.drawRoundRect(wmBg, 14f * s, 14f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F5FFFFFF") })
+        StampRenderer.drawWordmark(canvas, wordmark, wmBg.left + 16f * s, wmBg.centerY() - mapLogoH / 2f, mapLogoH, onDarkPill = false)
 
         // Top right navy pill with orange lip
         val badgeTitle = payload.activityNote.ifBlank { "GPS Map Camera" }

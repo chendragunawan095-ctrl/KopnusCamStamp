@@ -394,19 +394,7 @@ private fun GlassStampCard(
                         maxLines = 1,
                     )
                     if (showLogo && !showMiniMap) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            KopnusposEmblemBadge(sizeDp = 12)
-                            Text(
-                                text = "KOPNUSPOS",
-                                fontFamily = SpaceGroteskFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 7.5.sp,
-                                color = PureIvory,
-                            )
-                        }
+                        KopnusposWordmark(height = 10.dp, onDarkBackground = true)
                     }
                 }
                 Text(

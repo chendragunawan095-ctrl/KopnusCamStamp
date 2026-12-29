@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,17 +42,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.model.EmployeeProfile
 import com.example.data.model.GeofenceEvaluation
 import com.example.data.model.GpsData
@@ -82,38 +83,40 @@ private val HudHeaderBg = Color(0xEE112842)
 private val CorpNavyBody = Color(0xF20D2D57)
 private val MapCardBg = Color(0xEA172E4E)
 
-/** Shared italic KOPNUSPOS wordmark with curved orange swoop underline. */
+/**
+ * Official KOPNUSPOS wordmark image asset (mandatory exact lettering & swoop).
+ * When placed over dark backgrounds, wraps the exact original orange + navy logo
+ * inside a compact white pill so both colors stay 100% unaltered and razor-sharp.
+ */
 @Composable
 internal fun KopnusposWordmark(
-    posColor: Color,
-    fontSize: TextUnit,
+    height: Dp = 18.dp,
+    onDarkBackground: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = buildAnnotatedString {
-                withStyle(SpanStyle(color = PosOrange, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic)) {
-                    append("KOPNUS")
-                }
-                withStyle(SpanStyle(color = posColor, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic)) {
-                    append("POS")
-                }
-            },
-            fontFamily = SpaceGroteskFamily,
-            fontSize = fontSize,
-            letterSpacing = (-0.3).sp,
-            maxLines = 1,
+    val logoImage: @Composable () -> Unit = {
+        Image(
+            painter = painterResource(id = R.drawable.ic_kopnuspos_wordmark),
+            contentDescription = "KOPNUSPOS",
+            contentScale = ContentScale.FillHeight,
+            modifier = Modifier.height(height),
         )
-        Canvas(
-            modifier = Modifier
-                .width((fontSize.value * 4.9f).dp)
-                .height((fontSize.value * 0.28f).dp.coerceAtLeast(3.dp)),
+    }
+    if (onDarkBackground) {
+        val hPad = (height * 0.34f).coerceAtLeast(4.dp)
+        val vPad = (height * 0.18f).coerceAtLeast(2.dp)
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape((height * 0.42f).coerceAtLeast(4.dp)))
+                .background(Color.White)
+                .padding(horizontal = hPad, vertical = vPad),
+            contentAlignment = Alignment.Center,
         ) {
-            val path = Path().apply {
-                moveTo(0f, size.height)
-                quadraticTo(size.width * 0.42f, 0f, size.width, size.height * 0.72f)
-            }
-            drawPath(path, color = PosOrange, style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round))
+            logoImage()
+        }
+    } else {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            logoImage()
         }
     }
 }
@@ -158,7 +161,7 @@ internal fun FrostStampOverlayCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            KopnusposWordmark(posColor = CorporateNavy, fontSize = 16.sp)
+            KopnusposWordmark(height = 17.dp, onDarkBackground = false)
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
@@ -334,7 +337,7 @@ internal fun SlimRibbonOverlayCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            KopnusposWordmark(posColor = PureIvory, fontSize = 12.sp)
+            KopnusposWordmark(height = 12.dp, onDarkBackground = true)
             Box(modifier = Modifier.width(1.dp).height(28.dp).background(Color.White.copy(alpha = 0.35f)))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
@@ -464,7 +467,7 @@ internal fun TacticalHudOverlayCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                KopnusposWordmark(posColor = PureIvory, fontSize = 13.5.sp)
+                KopnusposWordmark(height = 13.dp, onDarkBackground = true)
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
@@ -617,7 +620,7 @@ internal fun CorpFrameOverlayCard(
     onEditProfileClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val headerTitle = (activityNote.ifBlank { profile.branch.ifBlank { "KOPNUSPOS CAM" } }).uppercase()
+    val headerTitle = (activityNote.ifBlank { profile.branch.ifBlank { "GPS STAMP" } }).uppercase()
     val coordsVal = if (gps.hasCoordinates) gps.coordinatesFormatted else "—"
     val altVal = gps.altitude?.let { "${it.toInt()}m MSL" } ?: "—"
     val accVal = gps.accuracyMeters?.let { "± ${"%.1f".format(it)}m" } ?: "—"
@@ -638,7 +641,7 @@ internal fun CorpFrameOverlayCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            KopnusposWordmark(posColor = CorporateNavy, fontSize = 15.sp)
+            KopnusposWordmark(height = 16.dp, onDarkBackground = false)
             Box(modifier = Modifier.width(1.2.dp).height(20.dp).background(Color(0xFF94A3B8)))
             Text(
                 text = headerTitle,
@@ -742,10 +745,10 @@ internal fun MapModernOverlayCard(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(PureIvory.copy(alpha = 0.88f))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                    .background(Color.White.copy(alpha = 0.96f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
-                KopnusposWordmark(posColor = CorporateNavy, fontSize = 14.sp)
+                KopnusposWordmark(height = 14.dp, onDarkBackground = false)
             }
             Box {
                 Box(

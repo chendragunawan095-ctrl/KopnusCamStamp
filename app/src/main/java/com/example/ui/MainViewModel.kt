@@ -28,6 +28,7 @@ import com.example.engine.OfflineAddressSyncManager
 import com.example.engine.PhotoStorageManager
 import com.example.engine.ReportExporter
 import com.example.engine.StampPayload
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -151,11 +152,13 @@ class MainViewModel(
     val events: SharedFlow<UiEvent> = _events.asSharedFlow()
 
     private var activityInitializedFromPrefs = false
+    private var gallerySyncJob: Job? = null
 
     init {
         observeSources()
         startLiveClock()
         offlineAddressSyncManager.start()
+        syncDeletedGalleryPhotos(notifyIfRemoved = false)
     }
 
     override fun onCleared() {
@@ -183,7 +186,11 @@ class MainViewModel(
                         )
                     }
                 }
+                var removedOpenDetail = false
                 _uiState.update { state ->
+                    val openPhoto = state.selectedPhoto
+                    val stillExists = openPhoto == null || snap.photos.any { it.id == openPhoto.id }
+                    if (!stillExists) removedOpenDetail = true
                     state.copy(
                         profile = snap.stored.profile,
                         beauty = snap.stored.beauty,
@@ -193,10 +200,14 @@ class MainViewModel(
                         hasSeenWelcomePrompt = snap.stored.hasSeenWelcomePrompt,
                         gps = snap.gps,
                         photos = snap.photos,
+                        selectedPhoto = if (stillExists) openPhoto else null,
                         isOnline = snap.online,
                         isSyncingAddresses = snap.syncing,
                         isLoaded = true,
                     )
+                }
+                if (removedOpenDetail) {
+                    _events.tryEmit(UiEvent.ShowMessage("Foto sudah dihapus dari galeri"))
                 }
             }
         }
@@ -221,6 +232,31 @@ class MainViewModel(
 
     fun selectTab(tab: AppTab) {
         _uiState.update { it.copy(selectedTab = tab, selectedPhoto = null) }
+        if (tab == AppTab.GALLERY) {
+            syncDeletedGalleryPhotos(notifyIfRemoved = true)
+        }
+    }
+
+    /** Removes any database record whose image file was deleted from the device Gallery. */
+    fun syncDeletedGalleryPhotos(notifyIfRemoved: Boolean = true) {
+        viewModelScope.launch {
+            val removed = runCatching { photoHistoryRepository.pruneDeletedFromGallery() }.getOrDefault(0)
+            if (removed > 0 && notifyIfRemoved) {
+                _events.tryEmit(UiEvent.ShowMessage("$removed foto ikut dihapus karena dihapus dari galeri"))
+            }
+        }
+    }
+
+    /** Debounced sync triggered by live MediaStore ContentObserver updates. */
+    fun scheduleGallerySync() {
+        gallerySyncJob?.cancel()
+        gallerySyncJob = viewModelScope.launch {
+            delay(450L)
+            val removed = runCatching { photoHistoryRepository.pruneDeletedFromGallery() }.getOrDefault(0)
+            if (removed > 0) {
+                _events.tryEmit(UiEvent.ShowMessage("$removed foto ikut dihapus karena dihapus dari galeri"))
+            }
+        }
     }
 
     fun startLocationTracking() = locationTracker.startTracking()

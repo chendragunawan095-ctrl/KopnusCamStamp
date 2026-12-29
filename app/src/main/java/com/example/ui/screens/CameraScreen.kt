@@ -73,6 +73,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Timer3
 import androidx.compose.material.icons.rounded.TimerOff
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -119,13 +120,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.ActivityPresets
+import com.example.data.model.BeautyPreset
 import com.example.data.model.GpsStatus
+import com.example.data.model.StampStyle
 import com.example.ui.FlashOption
 import com.example.ui.MainUiState
 import com.example.ui.components.BeautyCameraPreview
 import com.example.ui.components.GpsStatusChip
 import com.example.ui.components.KopnusposEmblemBadge
 import com.example.ui.components.LiveStampOverlay
+import com.example.ui.components.stampStyleSwatch
 import com.example.ui.theme.CorporateNavy
 import com.example.ui.theme.DeepObsidian
 import com.example.ui.theme.GlassBorder
@@ -151,6 +155,8 @@ fun CameraScreen(
     onToggleGrid: () -> Unit,
     onOpenBeautySheet: () -> Unit,
     onOpenStampSheet: () -> Unit,
+    onSelectBeautyPreset: (BeautyPreset) -> Unit,
+    onSelectStampStyle: (StampStyle) -> Unit,
     onOpenActivitySheet: () -> Unit,
     onOpenVisitSheet: () -> Unit,
     onOpenSecuritySheet: () -> Unit,
@@ -247,6 +253,7 @@ fun CameraScreen(
     var showShutterFlash by remember { mutableStateOf(false) }
     var countdownRemaining by remember { mutableStateOf(0) }
     var previewScaleMode by remember { mutableStateOf(StampPreviewScaleMode.MINI) }
+    var quickDockMode by remember { mutableStateOf(QuickDockMode.BEAUTY) }
 
     val captureExecutor = remember { Executors.newSingleThreadExecutor() }
 
@@ -602,28 +609,15 @@ fun CameraScreen(
                 com.example.data.model.StampStyle.POLAROID,
                 com.example.data.model.StampStyle.BADGE_SEAL,
             )
-            // Subtle Kopnuspos top-left corner badge when not overlapping stamp
+            // Official Kopnuspos top-left corner badge when not overlapping stamp
             if (uiState.stamp.showLogo && uiState.stamp.position != com.example.data.model.StampPosition.TOP_LEFT && !stampHasOwnBrand) {
-                Row(
+                com.example.ui.components.KopnusposWordmark(
+                    height = 13.dp,
+                    onDarkBackground = true,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(12.dp)
-                        .clip(CircleShape)
-                        .background(GlassDark)
-                        .border(1.dp, GlassBorder, CircleShape)
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    KopnusposEmblemBadge(sizeDp = 18)
-                    Text(
-                        text = "KOPNUSPOS",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PureIvory,
-                        letterSpacing = 0.8.sp,
-                    )
-                }
+                        .padding(10.dp),
+                )
             }
 
             // Top-right compact camera overlay controls: Stamp Preview toggle + Hold-to-Compare
@@ -817,82 +811,227 @@ fun CameraScreen(
             }
         }
 
-        // Bottom Controls Dock (compact spacing to give maximum viewfinder height)
+        // Bottom Controls Dock — quick on-screen pickers right next to the viewfinder
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 5.dp, bottom = 2.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            // Activity quick chips
+            // Compact Mode Tabs right below the live viewfinder: Efek Wajah | Watermark | Kegiatan
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                QuickDockModeTab(
+                    label = if (uiState.beauty.isEnabled) "Wajah • ${uiState.beauty.preset.label}" else "Wajah • Asli",
+                    icon = Icons.Rounded.AutoAwesome,
+                    selected = quickDockMode == QuickDockMode.BEAUTY,
+                    onClick = { quickDockMode = QuickDockMode.BEAUTY },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quick_tab_beauty"),
+                )
+                QuickDockModeTab(
+                    label = "Stamp • ${uiState.stamp.style.label}",
+                    icon = Icons.Rounded.Layers,
+                    selected = quickDockMode == QuickDockMode.STAMP,
+                    onClick = { quickDockMode = QuickDockMode.STAMP },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quick_tab_stamp"),
+                )
+                QuickDockModeTab(
+                    label = "Kegiatan",
+                    icon = Icons.Rounded.Edit,
+                    selected = quickDockMode == QuickDockMode.ACTIVITY,
+                    onClick = { quickDockMode = QuickDockMode.ACTIVITY },
+                    modifier = Modifier.testTag("quick_tab_activity"),
+                )
+            }
+
+            // One-tap inline carousel matching the active quick mode
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                ActivityPresets.items.forEach { preset ->
-                    val active = uiState.activeActivityNote == preset
-                    Surface(
-                        shape = CircleShape,
-                        color = if (active) PosOrange else CorporateNavy,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .height(34.dp)
-                            .border(
-                                1.dp,
-                                if (active) PosOrange else GlassBorder,
-                                CircleShape,
-                            )
-                            .clip(CircleShape)
-                            .clickable { onSelectActivity(preset) },
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp),
+                when (quickDockMode) {
+                    QuickDockMode.BEAUTY -> {
+                        Surface(
+                            shape = CircleShape,
+                            color = CorporateNavy,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(34.dp)
+                                .border(1.dp, PosOrange.copy(alpha = 0.7f), CircleShape)
+                                .clip(CircleShape)
+                                .clickable(onClick = onOpenBeautySheet)
+                                .testTag("open_beauty_sheet_button"),
                         ) {
-                            Text(
-                                text = preset,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = PureIvory,
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(Icons.Rounded.Tune, contentDescription = "Atur detail wajah", tint = PosOrange, modifier = Modifier.size(14.dp))
+                                Text("Atur", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PosOrangeSoft)
+                            }
+                        }
+                        BeautyPreset.entries.forEach { preset ->
+                            val active = uiState.beauty.preset == preset
+                            Surface(
+                                shape = CircleShape,
+                                color = if (active) PosOrange else CorporateNavy,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .height(34.dp)
+                                    .border(1.dp, if (active) PosOrange else GlassBorder, CircleShape)
+                                    .clip(CircleShape)
+                                    .clickable { onSelectBeautyPreset(preset) }
+                                    .testTag("quick_beauty_${preset.id}"),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                ) {
+                                    Text(
+                                        text = preset.label,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        color = PureIvory,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
                     }
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = CorporateNavy,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .height(34.dp)
-                        .border(1.dp, GlassBorder, CircleShape)
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenActivitySheet)
-                        .testTag("custom_activity_button"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            Icons.Rounded.Edit,
-                            contentDescription = "Catatan khusus",
-                            tint = PosOrangeSoft,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = "Lainnya",
-                            fontSize = 11.5.sp,
-                            color = PureIvory,
-                        )
+
+                    QuickDockMode.STAMP -> {
+                        Surface(
+                            shape = CircleShape,
+                            color = CorporateNavy,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(34.dp)
+                                .border(1.dp, PosOrange.copy(alpha = 0.7f), CircleShape)
+                                .clip(CircleShape)
+                                .clickable(onClick = onOpenStampSheet)
+                                .testTag("open_stamp_sheet_quick_button"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(Icons.Rounded.Tune, contentDescription = "Atur posisi watermark", tint = PosOrange, modifier = Modifier.size(14.dp))
+                                Text("Atur", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PosOrangeSoft)
+                            }
+                        }
+                        StampStyle.entries.forEach { style ->
+                            val active = uiState.stamp.style == style
+                            val (swatchA, swatchB) = stampStyleSwatch(style)
+                            Surface(
+                                shape = CircleShape,
+                                color = if (active) PosOrange else CorporateNavy,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .height(34.dp)
+                                    .border(1.dp, if (active) PosOrange else GlassBorder, CircleShape)
+                                    .clip(CircleShape)
+                                    .clickable { onSelectStampStyle(style) }
+                                    .testTag("quick_stamp_${style.id}"),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchB)
+                                            .border(2.dp, if (active) PureIvory else swatchA, CircleShape),
+                                    )
+                                    Text(
+                                        text = style.label,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        color = PureIvory,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    QuickDockMode.ACTIVITY -> {
+                        ActivityPresets.items.forEach { preset ->
+                            val active = uiState.activeActivityNote == preset
+                            Surface(
+                                shape = CircleShape,
+                                color = if (active) PosOrange else CorporateNavy,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .height(34.dp)
+                                    .border(1.dp, if (active) PosOrange else GlassBorder, CircleShape)
+                                    .clip(CircleShape)
+                                    .clickable { onSelectActivity(preset) },
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                ) {
+                                    Text(
+                                        text = preset,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        color = PureIvory,
+                                    )
+                                }
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = CorporateNavy,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .height(34.dp)
+                                .border(1.dp, GlassBorder, CircleShape)
+                                .clip(CircleShape)
+                                .clickable(onClick = onOpenActivitySheet)
+                                .testTag("custom_activity_button"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = "Catatan khusus",
+                                    tint = PosOrangeSoft,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = "Lainnya",
+                                    fontSize = 11.5.sp,
+                                    color = PureIvory,
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // Beauty + Employee Quick Row
+            // Compact Visit + Employee Quick Row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -901,52 +1040,11 @@ fun CameraScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (uiState.beauty.isEnabled) PosOrange.copy(alpha = 0.22f) else CorporateNavy,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .border(
-                            1.dp,
-                            if (uiState.beauty.isEnabled) PosOrange else GlassBorder,
-                            RoundedCornerShape(12.dp),
-                        )
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClick = onOpenBeautySheet)
-                        .testTag("open_beauty_sheet_button"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = stringResource(R.string.action_beauty),
-                            tint = if (uiState.beauty.isEnabled) PosOrange else SlateMuted,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (uiState.beauty.isEnabled) {
-                                "Wajah ${uiState.beauty.preset.label} ${uiState.beauty.overallPercent}%"
-                            } else {
-                                "Wajah Asli"
-                            },
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = PureIvory,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
                     color = if (uiState.visitInfo.hasContent) PosOrange.copy(alpha = 0.22f) else CorporateNavy,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .height(42.dp)
+                        .minimumInteractiveComponentSize()
                         .border(
                             1.dp,
                             if (uiState.visitInfo.hasContent) PosOrange else GlassBorder,
@@ -957,7 +1055,7 @@ fun CameraScreen(
                         .testTag("open_visit_sheet_button"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
@@ -967,7 +1065,7 @@ fun CameraScreen(
                             tint = if (uiState.visitInfo.hasContent) PosOrange else SlateMuted,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (uiState.visitInfo.customerName.isNotBlank()) {
                                 uiState.visitInfo.customerName
@@ -990,7 +1088,8 @@ fun CameraScreen(
                     color = if (uiState.profile.hasValidName) CorporateNavy else GpsAmber.copy(alpha = 0.18f),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .height(42.dp)
+                        .minimumInteractiveComponentSize()
                         .border(
                             1.dp,
                             if (uiState.profile.hasValidName) GlassBorder else GpsAmber,
@@ -1001,7 +1100,7 @@ fun CameraScreen(
                         .testTag("quick_profile_button"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
@@ -1235,6 +1334,58 @@ private fun vibrateShort(context: Context) {
             }
         }
     }
+}
+
+@Composable
+private fun QuickDockModeTab(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) PosOrange.copy(alpha = 0.24f) else CorporateNavy.copy(alpha = 0.85f),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .height(34.dp)
+            .border(
+                width = 1.dp,
+                color = if (selected) PosOrange else GlassBorder,
+                shape = RoundedCornerShape(10.dp),
+            )
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) PosOrange else SlateMuted,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = label,
+                fontSize = 10.5.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) PureIvory else SlateMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private enum class QuickDockMode {
+    BEAUTY,
+    STAMP,
+    ACTIVITY,
 }
 
 private enum class StampPreviewScaleMode(val label: String) {

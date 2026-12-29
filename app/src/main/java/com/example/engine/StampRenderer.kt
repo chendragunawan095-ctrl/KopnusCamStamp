@@ -2,11 +2,13 @@ package com.example.engine
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -55,6 +57,77 @@ object StampRenderer {
     private val DIVIDER = Color.parseColor("#3DFF6B1A")
     private val GRID_LINE = Color.parseColor("#33FF8847")
 
+    @Volatile
+    private var cachedWordmark: Bitmap? = null
+
+    internal fun getWordmarkBitmap(context: Context): Bitmap? {
+        cachedWordmark?.takeIf { !it.isRecycled }?.let { return it }
+        return synchronized(this) {
+            cachedWordmark?.takeIf { !it.isRecycled } ?: runCatching {
+                val opts = BitmapFactory.Options().apply {
+                    inScaled = false
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                BitmapFactory.decodeResource(context.applicationContext.resources, R.drawable.ic_kopnuspos_wordmark, opts)
+            }.getOrNull()?.also { cachedWordmark = it }
+        }
+    }
+
+    /**
+     * Draws the exact official KOPNUSPOS wordmark preserving aspect ratio and colors.
+     * When [onDarkPill] is true, backs the transparent PNG with a crisp white rounded pill
+     * so orange + deep navy lettering stays 100% unaltered and legible on dark surfaces.
+     * Returns the total rendered width (including pill padding when enabled).
+     */
+    internal fun drawWordmark(
+        canvas: Canvas,
+        wordmark: Bitmap?,
+        left: Float,
+        top: Float,
+        heightPx: Float,
+        onDarkPill: Boolean = false,
+    ): Float {
+        if (wordmark == null || wordmark.isRecycled || wordmark.height <= 0) return 0f
+        val aspect = wordmark.width.toFloat() / wordmark.height.toFloat()
+        val logoW = heightPx * aspect
+        val hPad = if (onDarkPill) (heightPx * 0.34f).coerceAtLeast(6f) else 0f
+        val vPad = if (onDarkPill) (heightPx * 0.18f).coerceAtLeast(3f) else 0f
+        val totalW = logoW + hPad * 2f
+        val totalH = heightPx + vPad * 2f
+        if (onDarkPill) {
+            val pillRect = RectF(left, top, left + totalW, top + totalH)
+            canvas.drawRoundRect(
+                pillRect,
+                (heightPx * 0.42f).coerceAtLeast(5f),
+                (heightPx * 0.42f).coerceAtLeast(5f),
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE },
+            )
+        }
+        val dst = RectF(left + hPad, top + vPad, left + hPad + logoW, top + vPad + heightPx)
+        val src = Rect(0, 0, wordmark.width, wordmark.height)
+        canvas.drawBitmap(wordmark, src, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        return totalW
+    }
+
+    internal fun measureWordmarkWidth(wordmark: Bitmap?, heightPx: Float, onDarkPill: Boolean = false): Float {
+        if (wordmark == null || wordmark.isRecycled || wordmark.height <= 0) return 0f
+        val logoW = heightPx * (wordmark.width.toFloat() / wordmark.height.toFloat())
+        val hPad = if (onDarkPill) (heightPx * 0.34f).coerceAtLeast(6f) else 0f
+        return logoW + hPad * 2f
+    }
+
+    internal fun drawWordmarkCentered(
+        canvas: Canvas,
+        wordmark: Bitmap?,
+        centerX: Float,
+        top: Float,
+        heightPx: Float,
+        onDarkPill: Boolean = false,
+    ): Float {
+        val totalW = measureWordmarkWidth(wordmark, heightPx, onDarkPill)
+        return drawWordmark(canvas, wordmark, centerX - totalW / 2f, top, heightPx, onDarkPill)
+    }
+
     fun renderStamp(context: Context, baseBitmap: Bitmap, payload: StampPayload): Bitmap {
         val output = baseBitmap.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(output)
@@ -65,6 +138,7 @@ object StampRenderer {
         val displayFont = ResourcesCompat.getFont(context, R.font.space_grotesk) ?: Typeface.DEFAULT_BOLD
         val bodyFont = ResourcesCompat.getFont(context, R.font.plus_jakarta_sans) ?: Typeface.DEFAULT
         val monoFont = ResourcesCompat.getFont(context, R.font.jetbrains_mono) ?: Typeface.MONOSPACE
+        val wordmark = getWordmarkBitmap(context)
 
         val skipCornerPill = payload.preferences.style in setOf(
             StampStyle.FROST_STAMP,
@@ -77,23 +151,23 @@ object StampRenderer {
             StampStyle.BADGE_SEAL,
         )
         if (payload.preferences.showLogo && payload.preferences.position != StampPosition.TOP_LEFT && !skipCornerPill) {
-            drawCornerBrandPill(canvas, w, s, displayFont, bodyFont)
+            drawCornerBrandPill(canvas, w, s, wordmark, bodyFont)
         }
 
         when (payload.preferences.style) {
-            StampStyle.FROST_STAMP -> StampReferenceStyles.drawFrostStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
-            StampStyle.SLIM_RIBBON -> StampReferenceStyles.drawSlimRibbonStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
-            StampStyle.TACTICAL_HUD -> StampReferenceStyles.drawTacticalHudStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
-            StampStyle.CORP_FRAME -> StampReferenceStyles.drawCorpFrameStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
-            StampStyle.MAP_MODERN -> StampReferenceStyles.drawMapModernStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
-            StampStyle.POS_OFFICIAL -> StampExtraStyles.drawPosOfficialStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
+            StampStyle.FROST_STAMP -> StampReferenceStyles.drawFrostStamp(canvas, w, h, s, payload, wordmark, displayFont, bodyFont, monoFont)
+            StampStyle.SLIM_RIBBON -> StampReferenceStyles.drawSlimRibbonStamp(canvas, w, h, s, payload, wordmark, displayFont, bodyFont, monoFont)
+            StampStyle.TACTICAL_HUD -> StampReferenceStyles.drawTacticalHudStamp(canvas, w, h, s, payload, wordmark, displayFont, bodyFont, monoFont)
+            StampStyle.CORP_FRAME -> StampReferenceStyles.drawCorpFrameStamp(canvas, w, h, s, payload, wordmark, displayFont, bodyFont, monoFont)
+            StampStyle.MAP_MODERN -> StampReferenceStyles.drawMapModernStamp(canvas, w, h, s, payload, wordmark, displayFont, bodyFont, monoFont)
+            StampStyle.POS_OFFICIAL -> StampExtraStyles.drawPosOfficialStamp(canvas, w, h, s, payload, wordmark, displayFont, bodyFont, monoFont)
             StampStyle.GLASS -> drawGlassCardStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
-            StampStyle.COMPLETE_PRO -> StampExtraStyles.drawCompleteProStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
+            StampStyle.COMPLETE_PRO -> StampExtraStyles.drawCompleteProStamp(canvas, w, h, s, payload, wordmark, displayFont, bodyFont, monoFont)
             StampStyle.MINIMAL -> drawMinimalStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
             StampStyle.BANNER -> drawOfficialBannerStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
             StampStyle.GAUL_VIBE -> StampExtraStyles.drawGaulVibeStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
-            StampStyle.POLAROID -> StampExtraStyles.drawPolaroidStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
-            StampStyle.BADGE_SEAL -> StampExtraStyles.drawBadgeSealStamp(canvas, w, h, s, payload, displayFont, bodyFont, monoFont)
+            StampStyle.POLAROID -> StampExtraStyles.drawPolaroidStamp(canvas, w, h, s, payload, wordmark, displayFont, bodyFont, monoFont)
+            StampStyle.BADGE_SEAL -> StampExtraStyles.drawBadgeSealStamp(canvas, w, h, s, payload, wordmark, displayFont, bodyFont, monoFont)
         }
 
         return output
@@ -103,42 +177,39 @@ object StampRenderer {
         canvas: Canvas,
         w: Float,
         s: Float,
-        displayFont: Typeface,
+        wordmark: Bitmap?,
         bodyFont: Typeface,
     ) {
         val margin = 28f * s
-        val pillH = 62f * s
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = WHITE
-            textSize = 23f * s
-            typeface = Typeface.create(displayFont, Typeface.BOLD)
-            letterSpacing = 0.08f
-        }
+        val logoH = 26f * s
+        val wmW = measureWordmarkWidth(wordmark, logoH, onDarkPill = false)
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = FROST
-            textSize = 15f * s
-            typeface = bodyFont
+            color = Color.parseColor("#0B2244")
+            textSize = 12f * s
+            typeface = Typeface.create(bodyFont, Typeface.BOLD)
+            letterSpacing = 0.06f
         }
-        val title = "KOPNUSPOS"
         val sub = "GPS TERVERIFIKASI"
-        val textW = maxOf(textPaint.measureText(title), subPaint.measureText(sub))
-        val pillW = 68f * s + textW + 28f * s
+        val contentW = maxOf(wmW, subPaint.measureText(sub))
+        val padH = 18f * s
+        val pillW = contentW + padH * 2f
+        val pillH = 62f * s
         val rect = RectF(w - margin - pillW, margin, w - margin, margin + pillH)
 
-        canvas.drawRoundRect(rect, 31f * s, 31f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B809131E") })
+        canvas.drawRoundRect(rect, 18f * s, 18f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
         canvas.drawRoundRect(
             rect,
-            31f * s,
-            31f * s,
+            18f * s,
+            18f * s,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = BORDER_GLASS
+                color = ORANGE
                 style = Paint.Style.STROKE
                 strokeWidth = 2f * s
             },
         )
-        drawEmblemBadge(canvas, rect.left + 12f * s, rect.top + 11f * s, 40f * s)
-        canvas.drawText(title, rect.left + 62f * s, rect.top + 30f * s, textPaint)
-        canvas.drawText(sub, rect.left + 62f * s, rect.top + 49f * s, subPaint)
+        drawWordmarkCentered(canvas, wordmark, rect.centerX(), rect.top + 11f * s, logoH, onDarkPill = false)
+        val subW = subPaint.measureText(sub)
+        canvas.drawText(sub, rect.centerX() - subW / 2f, rect.top + 52f * s, subPaint)
     }
 
     private fun drawGlassCardStamp(

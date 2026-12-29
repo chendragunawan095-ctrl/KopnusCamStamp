@@ -1,5 +1,6 @@
 package com.example.engine
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -40,6 +41,7 @@ internal object StampExtraStyles {
         h: Float,
         s: Float,
         payload: StampPayload,
+        wordmark: Bitmap?,
         displayFont: Typeface,
         bodyFont: Typeface,
         monoFont: Typeface,
@@ -128,8 +130,10 @@ internal object StampExtraStyles {
         // Crisp light letterhead strip
         val hdrTop = top + stripeH
         canvas.drawRect(left, hdrTop, left + cardW, hdrTop + headerH, Paint().apply { color = WHITE })
-        StampRenderer.drawEmblemBadge(canvas, left + pad, hdrTop + 10f * s, 34f * s)
-        canvas.drawText("KOPNUSPOS • KOPERASI NUSANTARA POS", left + pad + 44f * s, hdrTop + 31f * s, brandPaint)
+        val posLogoH = 29f * s
+        val wmW = StampRenderer.drawWordmark(canvas, wordmark, left + pad, hdrTop + (headerH - posLogoH) / 2f, posLogoH, onDarkPill = false)
+        val corpTextPaint = Paint(brandPaint).apply { textSize = 16.5f * s; letterSpacing = 0.04f }
+        canvas.drawText("• KOPERASI NUSANTARA POS", left + pad + wmW + 10f * s, hdrTop + 32f * s, corpTextPaint)
         val rightTag = "DOKUMEN RESMI LAPANGAN"
         canvas.drawText(
             rightTag,
@@ -209,6 +213,7 @@ internal object StampExtraStyles {
         h: Float,
         s: Float,
         payload: StampPayload,
+        wordmark: Bitmap?,
         displayFont: Typeface,
         bodyFont: Typeface,
         monoFont: Typeface,
@@ -291,7 +296,10 @@ internal object StampExtraStyles {
         canvas.save()
         canvas.clipPath(Path().apply { addRoundRect(cardRect, 18f * s, 18f * s, Path.Direction.CW) })
         canvas.drawRect(margin, top, margin + cardW, top + hdrH, Paint().apply { color = Color.parseColor("#FF102844") })
-        canvas.drawText("TELEMETRI LENGKAP • KOPNUSPOS", margin + pad, top + 26f * s, hdrPaint)
+        val proLogoH = 19f * s
+        val proPillH = proLogoH + (proLogoH * 0.18f).coerceAtLeast(3f) * 2f
+        val proWmW = StampRenderer.drawWordmark(canvas, wordmark, margin + pad, top + (hdrH - proPillH) / 2f, proLogoH, onDarkPill = true)
+        canvas.drawText("• TELEMETRI LENGKAP", margin + pad + proWmW + 10f * s, top + 26f * s, hdrPaint)
         val badgeText = "SKOR ${payload.gps.security.trustScore}"
         canvas.drawText(badgeText, margin + cardW - pad - secPaint.measureText(badgeText), top + 26f * s, secPaint)
         canvas.restore()
@@ -412,7 +420,7 @@ internal object StampExtraStyles {
         canvas.restore()
 
         val actX = margin + sw + 12f * s
-        val actText = payload.activityNote.ifBlank { "Kopnuspos" }
+        val actText = payload.activityNote.ifBlank { "On Duty" }
         val aw = actPaint.measureText(actText) + 28f * s
         if (actX + aw <= w - margin) {
             canvas.save()
@@ -452,6 +460,7 @@ internal object StampExtraStyles {
         h: Float,
         s: Float,
         payload: StampPayload,
+        wordmark: Bitmap?,
         displayFont: Typeface,
         bodyFont: Typeface,
         monoFont: Typeface,
@@ -503,7 +512,7 @@ internal object StampExtraStyles {
         canvas.drawLine(0f, top, w, top, Paint().apply { color = CREAM_BORDER; strokeWidth = 3f * s })
 
         var y = top + topPad
-        canvas.drawText("• KOPNUSPOS •", sidePad, y + 16f * s, stampMarkPaint)
+        StampRenderer.drawWordmark(canvas, wordmark, sidePad, y - 4f * s, 26f * s, onDarkPill = false)
         val dateW = subPaint.measureText(dateText)
         canvas.drawText(dateText, w - sidePad - dateW, y + 16f * s, subPaint)
         y += 26f * s
@@ -535,6 +544,7 @@ internal object StampExtraStyles {
         h: Float,
         s: Float,
         payload: StampPayload,
+        wordmark: Bitmap?,
         displayFont: Typeface,
         bodyFont: Typeface,
         monoFont: Typeface,
@@ -618,7 +628,7 @@ internal object StampExtraStyles {
         val sealDatePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = FROST; textSize = 12f * s; typeface = bodyFont; textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("KOPNUSPOS", cx, cy - 30f * s, sealTopPaint)
+        StampRenderer.drawWordmarkCentered(canvas, wordmark, cx, cy - 46f * s, 11.5f * s, onDarkPill = true)
         canvas.drawText(timeShort, cx, cy + 8f * s, sealTimePaint)
         canvas.drawText(dateShort, cx, cy + 28f * s, sealDatePaint)
         canvas.drawText("✓ TERVERIFIKASI", cx, cy + 47f * s, sealBotPaint)

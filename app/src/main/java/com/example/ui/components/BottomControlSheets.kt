@@ -376,7 +376,7 @@ private fun BeautyTempSliderRow(
     }
 }
 
-private fun stampStyleSwatch(style: StampStyle): Pair<Color, Color> = when (style) {
+internal fun stampStyleSwatch(style: StampStyle): Pair<Color, Color> = when (style) {
     StampStyle.FROST_STAMP -> PosOrange to Color(0xFFDCD8D3)
     StampStyle.SLIM_RIBBON -> PosOrange to Color(0xFF232830)
     StampStyle.TACTICAL_HUD -> PosOrange to Color(0xFF0B1A2D)
@@ -429,7 +429,7 @@ fun StampStyleBottomSheet(
             }
 
             Text(
-                text = "Desain Watermark Stamp (8 Model)",
+                text = "Desain Watermark Stamp (${StampStyle.entries.size} Model)",
                 style = MaterialTheme.typography.labelMedium,
                 color = SlateMuted,
             )

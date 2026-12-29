@@ -11,6 +11,9 @@ interface PhotoRecordDao {
     @Query("SELECT * FROM photo_records ORDER BY timestampMillis DESC")
     fun observeAll(): Flow<List<PhotoRecordEntity>>
 
+    @Query("SELECT * FROM photo_records")
+    suspend fun getAllOnce(): List<PhotoRecordEntity>
+
     @Query("SELECT * FROM photo_records WHERE addressPending = 1 AND latitude IS NOT NULL AND longitude IS NOT NULL")
     suspend fun getPendingAddressRecords(): List<PhotoRecordEntity>
 
@@ -22,6 +25,9 @@ interface PhotoRecordDao {
 
     @Query("DELETE FROM photo_records WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM photo_records WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 
     @Query("SELECT * FROM photo_records WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): PhotoRecordEntity?
