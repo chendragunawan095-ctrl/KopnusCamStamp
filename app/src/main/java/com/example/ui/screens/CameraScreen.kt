@@ -4,8 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
@@ -19,15 +17,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
-import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -91,7 +89,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,7 +96,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -114,16 +110,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.ActivityPresets
 import com.example.data.model.GpsStatus
-import com.example.engine.BeautyFilterEngine
 import com.example.ui.FlashOption
 import com.example.ui.MainUiState
+import com.example.ui.components.BeautyCameraPreview
 import com.example.ui.components.GpsStatusChip
 import com.example.ui.components.KopnusposEmblemBadge
 import com.example.ui.components.LiveStampOverlay
@@ -237,25 +232,21 @@ fun CameraScreen(
         return
     }
 
-    // Live camera state
+    // Live camera state (real-time GPU shader via SurfaceProvider)
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var boundCamera by remember { mutableStateOf<Camera?>(null) }
-    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
-    var beautyPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var glSurfaceProvider by remember { mutableStateOf<Preview.SurfaceProvider?>(null) }
+    var previewWidthPx by remember { mutableStateOf(1) }
+    var previewHeightPx by remember { mutableStateOf(1) }
     var isComparingOriginal by remember { mutableStateOf(false) }
     var focusTapPoint by remember { mutableStateOf<Offset?>(null) }
     var showShutterFlash by remember { mutableStateOf(false) }
     var countdownRemaining by remember { mutableStateOf(0) }
 
-    val latestBeauty by rememberUpdatedState(uiState.beauty)
-    val latestIsFront by rememberUpdatedState(uiState.isFrontCamera)
-    val latestComparing by rememberUpdatedState(isComparingOriginal)
-    val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
     val captureExecutor = remember { Executors.newSingleThreadExecutor() }
 
     DisposableEffect(Unit) {
         onDispose {
-            analyzerExecutor.shutdown()
             captureExecutor.shutdown()
         }
     }
@@ -329,9 +320,9 @@ fun CameraScreen(
         }
     }
 
-    // Bind / rebind CameraX when facing or configured resolution changes or preview mounts
-    LaunchedEffect(previewViewRef, uiState.isFrontCamera, uiState.photoQuality.resolution) {
-        val pv = previewViewRef ?: return@LaunchedEffect
+    // Bind / rebind CameraX when facing, resolution, or GPU SurfaceProvider changes
+    LaunchedEffect(glSurfaceProvider, uiState.isFrontCamera, uiState.photoQuality.resolution) {
+        val surfaceProvider = glSurfaceProvider ?: return@LaunchedEffect
         val providerFuture = ProcessCameraProvider.getInstance(context)
         providerFuture.addListener(
             {
@@ -356,9 +347,22 @@ fun CameraScreen(
                         }
                     }
 
-                    val preview = Preview.Builder().build().also {
-                        it.surfaceProvider = pv.surfaceProvider
-                    }
+                    val previewResolutionSelector = ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                        .setResolutionStrategy(
+                            ResolutionStrategy(
+                                Size(960, 720),
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
+                            ),
+                        )
+                        .build()
+
+                    val preview = Preview.Builder()
+                        .setResolutionSelector(previewResolutionSelector)
+                        .build()
+                        .also {
+                            it.surfaceProvider = surfaceProvider
+                        }
 
                     val captureStrategy = if (uiState.photoQuality.resolution == com.example.data.model.PhotoResolutionOption.MAX_DEVICE) {
                         ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY
@@ -386,58 +390,12 @@ fun CameraScreen(
                         )
                         .build()
 
-                    val analysisSelector = ResolutionSelector.Builder()
-                        .setResolutionStrategy(
-                            ResolutionStrategy(
-                                Size(480, 640),
-                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
-                            ),
-                        )
-                        .build()
-
-                    val analysis = ImageAnalysis.Builder()
-                        .setResolutionSelector(analysisSelector)
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
-                        .build()
-
-                    analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
-                        try {
-                            val beauty = latestBeauty
-                            if (beauty.isEnabled && !latestComparing) {
-                                val raw = imageProxy.toBitmapSafe()
-                                if (raw != null) {
-                                    val oriented = rotateAndMirror(
-                                        bitmap = raw,
-                                        rotationDegrees = imageProxy.imageInfo.rotationDegrees,
-                                        mirror = latestIsFront,
-                                    )
-                                    if (oriented !== raw) raw.recycle()
-                                    val filtered = BeautyFilterEngine.applyBeauty(
-                                        source = oriented,
-                                        settings = beauty,
-                                        maxDimension = 420,
-                                    )
-                                    if (filtered !== oriented) oriented.recycle()
-                                    beautyPreviewBitmap = filtered
-                                }
-                            } else if (beautyPreviewBitmap != null) {
-                                beautyPreviewBitmap = null
-                            }
-                        } catch (_: Exception) {
-                            // Keep stream alive
-                        } finally {
-                            imageProxy.close()
-                        }
-                    }
-
                     provider.unbindAll()
                     boundCamera = provider.bindToLifecycle(
                         lifecycleOwner,
                         selector,
                         preview,
                         capture,
-                        analysis,
                     )
                     imageCapture = capture
                     cameraUnavailable = false
@@ -573,12 +531,15 @@ fun CameraScreen(
                 .clip(RoundedCornerShape(24.dp))
                 .background(CorporateNavy)
                 .border(1.5.dp, PosOrange.copy(alpha = 0.50f), RoundedCornerShape(24.dp))
-                .pointerInput(boundCamera, previewViewRef) {
+                .pointerInput(boundCamera, previewWidthPx, previewHeightPx) {
                     detectTapGestures { offset ->
                         val cam = boundCamera ?: return@detectTapGestures
-                        val pv = previewViewRef ?: return@detectTapGestures
                         focusTapPoint = offset
-                        val point = pv.meteringPointFactory.createPoint(offset.x, offset.y)
+                        val factory = SurfaceOrientedMeteringPointFactory(
+                            previewWidthPx.toFloat().coerceAtLeast(1f),
+                            previewHeightPx.toFloat().coerceAtLeast(1f),
+                        )
+                        val point = factory.createPoint(offset.x, offset.y)
                         val action = FocusMeteringAction.Builder(point).build()
                         cam.cameraControl.startFocusAndMetering(action)
                     }
@@ -589,27 +550,16 @@ fun CameraScreen(
                     modifier = Modifier.align(Alignment.Center),
                 )
             } else {
-                AndroidView(
-                    factory = { ctx ->
-                        PreviewView(ctx).apply {
-                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                            scaleType = PreviewView.ScaleType.FILL_CENTER
-                            previewViewRef = this
-                        }
+                BeautyCameraPreview(
+                    beauty = uiState.beauty,
+                    isComparingOriginal = isComparingOriginal,
+                    onSurfaceProviderReady = { provider -> glSurfaceProvider = provider },
+                    onFrameGeometryChanged = { w, h ->
+                        previewWidthPx = w
+                        previewHeightPx = h
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
-
-                // Real-time processed clean-face beauty overlay
-                val liveFiltered = beautyPreviewBitmap
-                if (uiState.beauty.isEnabled && !isComparingOriginal && liveFiltered != null) {
-                    Image(
-                        bitmap = liveFiltered.asImageBitmap(),
-                        contentDescription = "Pratinjau efek wajah bersih",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
             }
 
             // Optional 3x3 Rule-of-thirds grid
@@ -1185,35 +1135,6 @@ private fun CameraUnavailableCard(modifier: Modifier = Modifier) {
             textAlign = TextAlign.Center,
         )
     }
-}
-
-private fun ImageProxy.toBitmapSafe(): Bitmap? {
-    return try {
-        val plane = planes.firstOrNull() ?: return null
-        val pixelStride = plane.pixelStride
-        val rowStride = plane.rowStride
-        val rowPadding = rowStride - pixelStride * width
-        val bitmap = Bitmap.createBitmap(
-            width + rowPadding / pixelStride,
-            height,
-            Bitmap.Config.ARGB_8888,
-        )
-        plane.buffer.rewind()
-        bitmap.copyPixelsFromBuffer(plane.buffer)
-        if (rowPadding == 0) bitmap
-        else Bitmap.createBitmap(bitmap, 0, 0, width, height).also { bitmap.recycle() }
-    } catch (_: Exception) {
-        null
-    }
-}
-
-private fun rotateAndMirror(bitmap: Bitmap, rotationDegrees: Int, mirror: Boolean): Bitmap {
-    if (rotationDegrees == 0 && !mirror) return bitmap
-    val matrix = Matrix().apply {
-        if (rotationDegrees != 0) postRotate(rotationDegrees.toFloat())
-        if (mirror) postScale(-1f, 1f)
-    }
-    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
 }
 
 private fun vibrateShort(context: Context) {
